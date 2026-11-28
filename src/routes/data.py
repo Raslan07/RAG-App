@@ -1,13 +1,16 @@
 import logging
 
 import aiofiles
-from fastapi import APIRouter, Depends, UploadFile, status
+from bson import ObjectId
+from fastapi import APIRouter, Depends, UploadFile, status ,Request
 from fastapi.responses import JSONResponse
 from routes.schemes.data import ProcessRequest
 from controllers import DataController, ProjectController , ProcessController
 from helpers.config import get_settings, Settings
 from models import ResponseSignal
-
+from models import ProjectDataModel
+from models import ChunkModel
+from models.db_schemes import DataChunk
 logger = logging.getLogger("uvicorn.error")
 
 # Upload API, mounted at /api/v1/data/*
@@ -18,12 +21,19 @@ data_router = APIRouter(
 
 
 @data_router.post("/upload/{project_id}")
-async def upload_data(project_id: str, file: UploadFile, app_settings: Settings = Depends(get_settings)):
+async def upload_data(request : Request ,project_id: str, file: UploadFile, app_settings: Settings = Depends(get_settings)):
     """Upload a file for a given project.
 
     Steps: validate the file -> compute a unique destination path
     -> stream the file to disk in chunks.
     """
+
+    project_model = ProjectDataModel(
+        dp_client=request.app.state.dp_client
+    )
+    project = await project_model.get_project_or_create_one(
+        project_id=project_id
+    )
     data_controller = DataController()
 
     # 1. Reject bad files before they touch the disk
@@ -69,21 +79,32 @@ async def upload_data(project_id: str, file: UploadFile, app_settings: Settings 
         status_code=status.HTTP_200_OK,
         content={
             "signal": ResponseSignal.FILE_UPLOAD_SUCCESS.value ,
-            "file_id": file_id}
+            "file_id": file_id,}
     )
 
 @data_router.post("/process/{project_id}")
-async def process_endpoint(project_id: str, request: ProcessRequest):
+async def process_endpoint(project_id: str, request: Request, process_request: ProcessRequest):
     """Endpoint to trigger processing of a file for a given project.
 
     This is a placeholder for the actual processing logic.
     """
     # Here you would implement the logic to process the file based on the request parameters.
     # For now, we just return a success response with the received parameters.
+    chunk_model = ChunkModel(dp_client= request.app.state.dp_client)
+    
+    file_id = process_request.file_id
+    chunk_size = process_request.chunk_size
+    overlap_size = process_request.overlap_size
+    do_reset = process_request.do_reset
 
-    file_id = request.file_id
-    chunk_size = request.chunk_size
-    overlap_size = request.overlap_size
+    project_model = ProjectDataModel(
+        dp_client=request.app.state.dp_client
+    )
+    project = await project_model.get_project_or_create_one(
+        project_id=project_id
+    )
+    
+
     if chunk_size is None:
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -106,8 +127,8 @@ async def process_endpoint(project_id: str, request: ProcessRequest):
     file_chunks = process_controller.process_file_content(
         file_content=list(file_content),
         file_id =file_id,
-         chunk_size=chunk_size,
-          overlap_size=overlap_size )
+        chunk_size=chunk_size,
+        overlap_size=overlap_size )
 
 
 
@@ -118,5 +139,39 @@ async def process_endpoint(project_id: str, request: ProcessRequest):
                 "signal" : ResponseSignal.PROCESSING_FAILED.value
             }
         )
+
+    chunk_project_id = project.id
+    if chunk_project_id is None:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"signal": ResponseSignal.PROCESSING_FAILED.value}
+        )
+
+    file_chunks_records = [
+        DataChunk(
+            _id=ObjectId(),
+            chunk_text=chunk.page_content,
+            chunk_metadata=chunk.metadata,
+            chunk_order=i + 1,
+            chunk_project_id=chunk_project_id,
+        )
+        for i, chunk in enumerate(file_chunks)
+    ]
+
+
+    deleted_chunks = 0
+    if do_reset:
+        deleted_chunks = await chunk_model.delete_chunks_by_project_id(
+            project_id=chunk_project_id
+        )
+
+    no_records = await chunk_model.insert_many_chunk(chunks=file_chunks_records)
+    return JSONResponse(
+        content={
+            "signal": ResponseSignal.PROCESSING_SUCCESS.value,
+            "inserted_chunk": no_records,
+            "deleted_chunks": deleted_chunks,
+        }
+    )
+
     
-    return file_chunks
