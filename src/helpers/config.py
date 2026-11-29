@@ -8,11 +8,12 @@ class Settings(BaseSettings):
     FILE_MAX_SIZE_MB: int = 10
     FILE_DEFAULT_CHUNK_SIZE: int = 512000
     FILE_PROCESSING_TRIGGERED: str = "file_processing_triggered"
-    MONGODB_URL : str = "mongodb://localhost:27007/"
+    MONGODB_URL: str = "mongodb://admin:StrongAlphanumericPass2026@localhost:27007/?authSource=admin"
+
     MONGODB_DATABASE : str = "mini-rag"
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file="../../.env",
         env_file_encoding="utf-8",
     )
 
