@@ -2,25 +2,27 @@ from .BaseDataModel import BaseDataModel
 from .db_schemes import DataChunk
 from .enums.DatabaseEnum import DatabaseEnum
 from bson.objectid import ObjectId
-from typing import Any , cast
+from typing import Any , cast , Self
 from pymongo import InsertOne
+from motor.motor_asyncio import AsyncIOMotorClient , AsyncIOMotorDatabase
+
 class ChunkModel(BaseDataModel):
-    def __init__(self, dp_client: Any):
+    def __init__(self, dp_client: AsyncIOMotorDatabase) -> None :
         super().__init__(dp_client=dp_client)
-        self.collection = cast(Any, self.dp_client)[DatabaseEnum.COLLECTION_CHUNK_NAME.value]
+        self.collection = self.dp_client[DatabaseEnum.COLLECTION_CHUNK_NAME.value]
 
 
     @classmethod
-    async def create_instance(cls , dp_client: Any):
+    async def create_instance(cls , dp_client: AsyncIOMotorDatabase) -> Self:
             instance = cls(dp_client)
             await instance.init_colllection()
             return instance
     
 
-    async def init_colllection(self):
-            all_collections = await cast(Any, self.dp_client).list_collection_names()
+    async def init_colllection(self) :
+            all_collections = await self.dp_client.list_collection_names()
             if DatabaseEnum.COLLECTION_CHUNK_NAME.value not in all_collections:
-                        self.collection = cast(Any, self.dp_client)[DatabaseEnum.COLLECTION_CHUNK_NAME.value]
+                        self.collection = self.dp_client[DatabaseEnum.COLLECTION_CHUNK_NAME.value]
                         indexes = DataChunk.get_indexes()
                         for index in indexes:
                             await self.collection.create_index(
