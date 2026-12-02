@@ -10,7 +10,7 @@ class ProjectDataModel(BaseDataModel):
 
 
     @classmethod
-    async def create_instance(cls , dp_client: AsyncIOMotorDatabase) -> Self:
+    async def create_instance(cls , dp_client: AsyncIOMotorDatabase):
         instance = cls(dp_client)
         await instance.init_colllection()
         return instance

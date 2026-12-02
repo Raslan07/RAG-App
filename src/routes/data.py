@@ -1,16 +1,19 @@
 import logging
-
+import os
 import aiofiles
 from bson import ObjectId
-from fastapi import APIRouter, Depends, UploadFile, status ,Request
+from fastapi import APIRouter, Depends, UploadFile, status, Request
 from fastapi.responses import JSONResponse
 from routes.schemes.data import ProcessRequest
-from controllers import DataController, ProjectController , ProcessController
+from controllers import DataController, ProjectController, ProcessController
 from helpers.config import get_settings, Settings
 from models import ResponseSignal
 from models import ProjectDataModel
 from models import ChunkModel
-from models.db_schemes import DataChunk
+from models import AssetDataModel
+from models import DataChunk, Asset
+from models import AssetTypeEnum
+
 logger = logging.getLogger("uvicorn.error")
 
 # Upload API, mounted at /api/v1/data/*
@@ -21,7 +24,12 @@ data_router = APIRouter(
 
 
 @data_router.post("/upload/{project_id}")
-async def upload_data(request : Request ,project_id: str, file: UploadFile, app_settings: Settings = Depends(get_settings)):
+async def upload_data(
+    request: Request,
+    project_id: str,
+    file: UploadFile,
+    app_settings: Settings = Depends(get_settings),
+):
     """Upload a file for a given project.
 
     Steps: validate the file -> compute a unique destination path
@@ -31,33 +39,29 @@ async def upload_data(request : Request ,project_id: str, file: UploadFile, app_
     project_model = await ProjectDataModel.create_instance(
         dp_client=request.app.state.dp_client
     )
-    project = await project_model.get_project_or_create_one(
-        project_id=project_id
-    )
+    project = await project_model.get_project_or_create_one(project_id=project_id)
     data_controller = DataController()
 
     # 1. Reject bad files before they touch the disk
     is_valid, result_signal = data_controller.validate_uploaded_file(file=file)
     if not is_valid:
         return JSONResponse(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            content={"signal": result_signal}
+            status_code=status.HTTP_400_BAD_REQUEST, content={"signal": result_signal}
         )
 
     if file.filename is None:
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
-            content={"signal": "Uploaded file has no filename"}
+            content={"signal": "Uploaded file has no filename"},
         )
 
     project_dir_path = ProjectController().get_project_path(project_id=project_id)
 
     # 2. Build the unique save path (also creates the project folder if needed)
     generated_filename = data_controller.generate_unique_filepath(
-        original_filename=file.filename, 
-        project_id=project_id
-        )
-    
+        original_filename=file.filename, project_id=project_id
+    )
+
     if isinstance(generated_filename, JSONResponse):
         return generated_filename
 
@@ -65,33 +69,59 @@ async def upload_data(request : Request ,project_id: str, file: UploadFile, app_
 
     # 3. Stream to disk chunk by chunk so large files never sit fully in memory
     try:
-        async with aiofiles.open(file_path, 'wb') as f:
+        async with aiofiles.open(file_path, "wb") as f:
             while chunk := await file.read(app_settings.FILE_DEFAULT_CHUNK_SIZE):
                 await f.write(chunk)
     except Exception as e:
         logger.error(f"Error occurred while saving the file: {e}")
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"signal": ResponseSignal.FILE_GENERATION_ERROR.value}
+            content={"signal": ResponseSignal.FILE_GENERATION_ERROR.value},
         )
+
+    # 4. Save the file metadata to the database
+    if project.id is None:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"signal": "Project ID is required"},
+        )
+
+    asset_model = await AssetDataModel.create_instance(
+        dp_client=request.app.state.dp_client
+    )
+    asset_resource = Asset(
+        _id=ObjectId(),
+        asset_project_id=project.id,
+        asset_type=AssetTypeEnum.FILE.value,
+        asset_name=file.filename,
+        asset_size=os.path.getsize(file_path),
+    )
+
+    asset_record = await asset_model.create_asset(asset=asset_resource)
 
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content={
-            "signal": ResponseSignal.FILE_UPLOAD_SUCCESS.value ,
-            "file_id": file_id,}
+            "signal": ResponseSignal.FILE_UPLOAD_SUCCESS.value,
+            "file_id": str(asset_record.id),
+        },
     )
 
+
 @data_router.post("/process/{project_id}")
-async def process_endpoint(project_id: str, request: Request, process_request: ProcessRequest):
+async def process_endpoint(
+    project_id: str, request: Request, process_request: ProcessRequest
+):
     """Endpoint to trigger processing of a file for a given project.
 
     This is a placeholder for the actual processing logic.
     """
     # Here you would implement the logic to process the file based on the request parameters.
     # For now, we just return a success response with the received parameters.
-    chunk_model = await ChunkModel.create_instance(dp_client= request.app.state.dp_client)
-    
+    chunk_model = await ChunkModel.create_instance(
+        dp_client=request.app.state.dp_client
+    )
+
     file_id = process_request.file_id
     chunk_size = process_request.chunk_size
     overlap_size = process_request.overlap_size
@@ -100,21 +130,18 @@ async def process_endpoint(project_id: str, request: Request, process_request: P
     project_model = await ProjectDataModel.create_instance(
         dp_client=request.app.state.dp_client
     )
-    project = await project_model.get_project_or_create_one(
-        project_id=project_id
-    )
-    
+    project = await project_model.get_project_or_create_one(project_id=project_id)
 
     if chunk_size is None:
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
-            content={"signal": ResponseSignal.PROCESSING_FAILED.value}
+            content={"signal": ResponseSignal.PROCESSING_FAILED.value},
         )
     if overlap_size is None:
-            return JSONResponse(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                content={"signal": ResponseSignal.PROCESSING_FAILED.value}
-            )
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"signal": ResponseSignal.PROCESSING_FAILED.value},
+        )
 
     process_controller = ProcessController(project_id=project_id)
     file_content = process_controller.get_file_content(file_id=file_id)
@@ -122,29 +149,26 @@ async def process_endpoint(project_id: str, request: Request, process_request: P
     if file_content is None:
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
-            content={"signal": ResponseSignal.PROCESSING_FAILED.value}
+            content={"signal": ResponseSignal.PROCESSING_FAILED.value},
         )
     file_chunks = process_controller.process_file_content(
         file_content=list(file_content),
-        file_id =file_id,
+        file_id=file_id,
         chunk_size=chunk_size,
-        overlap_size=overlap_size )
+        overlap_size=overlap_size,
+    )
 
-
-
-    if file_chunks is None or len(file_chunks) == 0 :
+    if file_chunks is None or len(file_chunks) == 0:
         return JSONResponse(
-            status_code = status.HTTP_400_BAD_REQUEST,
-            content ={
-                "signal" : ResponseSignal.PROCESSING_FAILED.value
-            }
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"signal": ResponseSignal.PROCESSING_FAILED.value},
         )
 
     chunk_project_id = project.id
     if chunk_project_id is None:
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
-            content={"signal": ResponseSignal.PROCESSING_FAILED.value}
+            content={"signal": ResponseSignal.PROCESSING_FAILED.value},
         )
 
     file_chunks_records = [
@@ -157,7 +181,6 @@ async def process_endpoint(project_id: str, request: Request, process_request: P
         )
         for i, chunk in enumerate(file_chunks)
     ]
-
 
     deleted_chunks = 0
     if do_reset:
@@ -173,5 +196,3 @@ async def process_endpoint(project_id: str, request: Request, process_request: P
             "deleted_chunks": deleted_chunks,
         }
     )
-
-    
