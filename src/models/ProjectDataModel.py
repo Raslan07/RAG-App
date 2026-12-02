@@ -1,12 +1,33 @@
-from typing import Any , cast
-
+from typing import Self 
 from .BaseDataModel import BaseDataModel
 from .db_schemes import Project
 from .enums.DatabaseEnum import DatabaseEnum
+from motor.motor_asyncio import AsyncIOMotorDatabase
 class ProjectDataModel(BaseDataModel):
-    def __init__(self, dp_client: Any):
+    def __init__(self, dp_client: AsyncIOMotorDatabase) -> None:
         super().__init__(dp_client=dp_client)
-        self.collection = cast(Any, self.dp_client)[DatabaseEnum.COLLECTION_PROJECT_NAME.value]
+        self.collection = self.dp_client[DatabaseEnum.COLLECTION_PROJECT_NAME.value]
+
+
+    @classmethod
+    async def create_instance(cls , dp_client: AsyncIOMotorDatabase) -> Self:
+        instance = cls(dp_client)
+        await instance.init_colllection()
+        return instance
+
+
+    async def init_colllection(self):
+        all_collections = await self.dp_client.list_collection_names()
+        if DatabaseEnum.COLLECTION_PROJECT_NAME.value not in all_collections:
+            self.collection = self.dp_client[DatabaseEnum.COLLECTION_PROJECT_NAME.value]
+            indexes = Project.get_indexes()
+            for index in indexes:
+                await self.collection.create_index(
+                    index["key"],
+                    name=index["name"],
+                    unique=index["unique"]
+                )
+
 
 # Old (Pydantic v1 - deprecated)
 # result = project.dict()

@@ -28,7 +28,7 @@ async def upload_data(request : Request ,project_id: str, file: UploadFile, app_
     -> stream the file to disk in chunks.
     """
 
-    project_model = ProjectDataModel(
+    project_model = await ProjectDataModel.create_instance(
         dp_client=request.app.state.dp_client
     )
     project = await project_model.get_project_or_create_one(
@@ -90,14 +90,14 @@ async def process_endpoint(project_id: str, request: Request, process_request: P
     """
     # Here you would implement the logic to process the file based on the request parameters.
     # For now, we just return a success response with the received parameters.
-    chunk_model = ChunkModel(dp_client= request.app.state.dp_client)
+    chunk_model = await ChunkModel.create_instance(dp_client= request.app.state.dp_client)
     
     file_id = process_request.file_id
     chunk_size = process_request.chunk_size
     overlap_size = process_request.overlap_size
     do_reset = process_request.do_reset
 
-    project_model = ProjectDataModel(
+    project_model = await ProjectDataModel.create_instance(
         dp_client=request.app.state.dp_client
     )
     project = await project_model.get_project_or_create_one(
