@@ -48,6 +48,20 @@
     }
     .diagram-container { width: 100%; overflow-x: auto; }
     svg { display: block; width: 100%; min-width: 1000px; }
+    .zoom-radio { position: absolute; opacity: 0; pointer-events: none; }
+    .zoom-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+    .zoom-bar .zoom-label { font: 500 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--color-muted); margin-right: 4px; }
+    .zoom-bar label { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 36px; padding: 0 10px; border: 1px solid var(--color-rule-solid); border-radius: 4px; background: #ffffff; color: var(--color-ink); font: 500 12px/1 var(--font-mono); cursor: pointer; user-select: none; }
+    #zoom-75:checked ~ .zoom-bar label[for="zoom-75"],
+    #zoom-100:checked ~ .zoom-bar label[for="zoom-100"],
+    #zoom-125:checked ~ .zoom-bar label[for="zoom-125"],
+    #zoom-150:checked ~ .zoom-bar label[for="zoom-150"],
+    #zoom-200:checked ~ .zoom-bar label[for="zoom-200"] { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
+    #zoom-75:checked ~ .diagram-container svg { width: 75%; min-width: 750px; }
+    #zoom-100:checked ~ .diagram-container svg { width: 100%; min-width: 1000px; }
+    #zoom-125:checked ~ .diagram-container svg { width: 125%; min-width: 1250px; }
+    #zoom-150:checked ~ .diagram-container svg { width: 150%; min-width: 1500px; }
+    #zoom-200:checked ~ .diagram-container svg { width: 200%; min-width: 2000px; }
 
     /* Static source is complete. Only an initialized enhancement hides items. */
     .motion-ready [data-motion-item] {
@@ -157,8 +171,9 @@
       [data-motion-controls] { display: none !important; }
     }
     @media print {
+      .zoom-bar { display: none; }
       .diagram-container { overflow-x: visible; }
-      svg { min-width: 0; }
+      svg { width: 100% !important; min-width: 0 !important; }
       [data-motion-controls], [data-motion-decorative] { display: none !important; }
       [data-motion-item] {
         opacity: 1 !important;
@@ -173,7 +188,21 @@
   <main data-motion-root data-motion-mode="step" data-step-count="7" data-step-current="7" data-frame="static" data-static-frame="complete">
     <p class="eyebrow">D3 · Sequence · Execution Visualizer</p>
     <h1>Upload Execution Flow</h1>
-    <p class="subtitle">POST /api/v1/data/upload/{project_id} · src/routes/data.py::upload_data · built from 6ff8fc3+dirty</p>
+    <p class="subtitle">POST /api/v1/data/upload/{project_id} · src/routes/data.py::upload_data · built from f037569+dirty</p>
+
+    <input type="radio" name="diag-zoom" id="zoom-75" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-100" class="zoom-radio" checked>
+    <input type="radio" name="diag-zoom" id="zoom-125" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-150" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-200" class="zoom-radio">
+    <div class="zoom-bar" role="group" aria-label="Diagram zoom controls">
+      <span class="zoom-label">Zoom</span>
+      <label for="zoom-75" title="Zoom out to 75%">− 75%</label>
+      <label for="zoom-100" title="Reset zoom to 100%">100%</label>
+      <label for="zoom-125" title="Zoom in to 125%">125%</label>
+      <label for="zoom-150" title="Zoom in to 150%">150%</label>
+      <label for="zoom-200" title="Zoom in to 200%">200% +</label>
+    </div>
 
     <div class="diagram-container">
       <svg viewBox="0 0 1000 832" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ragapp-upload-title ragapp-upload-desc">
@@ -262,33 +291,26 @@
           <text x="200" y="290" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">4. 400 "Uploaded file has no filename"</text>
         </g>
 
-        <!-- Motion Step 3: Step 5 (get_project_path + unused project_dir_path callout) -->
-        <g data-motion-item data-step="3" aria-label="Step 3: ProjectController.get_project_path creates project directory; project_dir_path is unused">
-          <path d="M304 340 H492" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#ragapp-upload-arrow)"/>
-          <rect x="328" y="324" width="144" height="14" fill="#f5f5f5"/>
-          <text x="400" y="334" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">5. ProjectController.get_project_path()</text>
-
-          <path d="M504 376 H892" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#ragapp-upload-arrow)"/>
-          <rect x="720" y="360" width="160" height="14" fill="#f5f5f5"/>
-          <text x="800" y="370" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">mkdir src/assets/files/{project_id}</text>
-
-          <!-- Annotation Callout -->
-          <rect x="112" y="328" width="176" height="36" fill="#f5f5f5"/>
-          <text x="116" y="344" fill="#2d3142" font-family="Instrument Serif, Noto Serif, serif" font-size="14" font-style="italic">project_dir_path —</text>
-          <text x="116" y="360" fill="#2d3142" font-family="Instrument Serif, Noto Serif, serif" font-size="14" font-style="italic">computed, never used</text>
-          <path d="M236 352 Q 268 352 296 340" fill="none" stroke="rgba(45,49,66,0.40)" stroke-width="1" stroke-dasharray="4,3"/>
-          <circle cx="296" cy="340" r="2" fill="#2d3142"/>
+        <!-- Motion Step 3: Step 5 (project.id guard moved before path generation in d8c4105) -->
+        <g data-motion-item data-step="3" aria-label="Step 3: Check project.id is not None before building unique path">
+          <path d="M296 340 H104" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#ragapp-upload-arrow)"/>
+          <rect x="116" y="324" width="168" height="14" fill="#f5f5f5"/>
+          <text x="200" y="334" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">5. 400 "Project ID is required"</text>
         </g>
 
-        <!-- Motion Step 4: Step 6 (generate_unique_filepath) -->
-        <g data-motion-item data-step="4" aria-label="Step 4: DataController.generate_unique_filepath returns file_path and file_id">
-          <path d="M304 412 H492" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#ragapp-upload-arrow)"/>
-          <rect x="316" y="396" width="168" height="14" fill="#f5f5f5"/>
-          <text x="400" y="406" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">6. generate_unique_filepath() -&gt; path, id</text>
+        <!-- Motion Step 4: Step 6 (generate_unique_filepath -> ProjectController.get_project_path) -->
+        <g data-motion-item data-step="4" aria-label="Step 4: DataController.generate_unique_filepath creates project dir and returns file_path and file_id">
+          <path d="M304 404 H492" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#ragapp-upload-arrow)"/>
+          <rect x="316" y="388" width="168" height="14" fill="#f5f5f5"/>
+          <text x="400" y="398" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">6. generate_unique_filepath() -&gt; path, id</text>
+
+          <path d="M504 424 H892" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#ragapp-upload-arrow)"/>
+          <rect x="720" y="408" width="160" height="14" fill="#f5f5f5"/>
+          <text x="800" y="418" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">mkdir src/assets/files/{project_id}</text>
         </g>
 
-        <!-- Motion Step 5: Step 7 (LOOP 512000-byte chunks + aiofiles write + 500 exit) -->
-        <g data-motion-item data-step="5" aria-label="Step 5: Loop 512000-byte chunks with aiofiles write to Local FS or 500 FILE_GENERATION_ERROR">
+        <!-- Motion Step 5: Step 7 (LOOP 512000-byte chunks + aiofiles write + cleanup on 500 exit) -->
+        <g data-motion-item data-step="5" aria-label="Step 5: Loop 512000-byte chunks with aiofiles write to Local FS or _remove_upload_file + 500 FILE_GENERATION_ERROR">
           <rect x="288" y="440" width="624" height="132" rx="4" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
           <rect x="288" y="440" width="44" height="16" rx="2" fill="#f5f5f5" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
           <text x="310" y="452" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" font-weight="500" letter-spacing="0.12em">LOOP</text>
@@ -299,23 +321,23 @@
           <text x="800" y="490" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, ui-monospace, monospace" font-size="8" font-weight="600" letter-spacing="0.04em">7. aiofiles write(file.read(512000))</text>
 
           <path d="M296 544 H104" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#ragapp-upload-arrow)"/>
-          <rect x="120" y="528" width="160" height="14" fill="#f5f5f5"/>
-          <text x="200" y="538" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">500 FILE_GENERATION_ERROR</text>
+          <rect x="112" y="528" width="176" height="14" fill="#f5f5f5"/>
+          <text x="200" y="538" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">rm + 500 FILE_GENERATION_ERROR</text>
         </g>
 
-        <!-- Motion Step 6: Step 8 (AssetDataModel + project.id guard + insert_one(assets)) -->
-        <g data-motion-item data-step="6" aria-label="Step 6: AssetDataModel bootstrap, project.id check, and insert_one(assets)">
+        <!-- Motion Step 6: Step 8 (AssetDataModel + insert_one(assets) + rollback on DB error) -->
+        <g data-motion-item data-step="6" aria-label="Step 6: AssetDataModel bootstrap, insert_one(assets), or _remove_upload_file rollback on DB failure">
           <path d="M304 612 H692" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#ragapp-upload-arrow)"/>
           <rect x="524" y="596" width="164" height="14" fill="#f5f5f5"/>
           <text x="606" y="606" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">8a. AssetDataModel.init_colllection()</text>
 
-          <path d="M296 648 H104" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#ragapp-upload-arrow)"/>
-          <rect x="116" y="632" width="168" height="14" fill="#f5f5f5"/>
-          <text x="200" y="642" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">400 "Project ID is required"</text>
+          <path d="M304 648 H692" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#ragapp-upload-arrow-accent)"/>
+          <rect x="524" y="632" width="164" height="14" fill="#f5f5f5"/>
+          <text x="606" y="642" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, ui-monospace, monospace" font-size="8" font-weight="600" letter-spacing="0.04em">8b. create_asset: insert_one(assets)</text>
 
-          <path d="M304 684 H692" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#ragapp-upload-arrow-accent)"/>
-          <rect x="524" y="668" width="164" height="14" fill="#f5f5f5"/>
-          <text x="606" y="678" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, ui-monospace, monospace" font-size="8" font-weight="600" letter-spacing="0.04em">8b. create_asset: insert_one(assets)</text>
+          <path d="M296 684 H104" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#ragapp-upload-arrow)"/>
+          <rect x="112" y="668" width="176" height="14" fill="#f5f5f5"/>
+          <text x="200" y="678" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">rm + 500 FILE_FAILURE_SUCCESS</text>
         </g>
 
         <!-- Motion Step 7: Step 9 (200 OK) -->

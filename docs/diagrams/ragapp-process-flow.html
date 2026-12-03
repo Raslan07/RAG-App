@@ -48,6 +48,20 @@
     }
     .diagram-container { width: 100%; overflow-x: auto; }
     svg { display: block; width: 100%; min-width: 1000px; }
+    .zoom-radio { position: absolute; opacity: 0; pointer-events: none; }
+    .zoom-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+    .zoom-bar .zoom-label { font: 500 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--color-muted); margin-right: 4px; }
+    .zoom-bar label { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 36px; padding: 0 10px; border: 1px solid var(--color-rule-solid); border-radius: 4px; background: #ffffff; color: var(--color-ink); font: 500 12px/1 var(--font-mono); cursor: pointer; user-select: none; }
+    #zoom-75:checked ~ .zoom-bar label[for="zoom-75"],
+    #zoom-100:checked ~ .zoom-bar label[for="zoom-100"],
+    #zoom-125:checked ~ .zoom-bar label[for="zoom-125"],
+    #zoom-150:checked ~ .zoom-bar label[for="zoom-150"],
+    #zoom-200:checked ~ .zoom-bar label[for="zoom-200"] { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
+    #zoom-75:checked ~ .diagram-container svg { width: 75%; min-width: 750px; }
+    #zoom-100:checked ~ .diagram-container svg { width: 100%; min-width: 1000px; }
+    #zoom-125:checked ~ .diagram-container svg { width: 125%; min-width: 1250px; }
+    #zoom-150:checked ~ .diagram-container svg { width: 150%; min-width: 1500px; }
+    #zoom-200:checked ~ .diagram-container svg { width: 200%; min-width: 2000px; }
 
     /* Static source is complete. Only an initialized enhancement hides items. */
     .motion-ready [data-motion-item] {
@@ -157,8 +171,9 @@
       [data-motion-controls] { display: none !important; }
     }
     @media print {
+      .zoom-bar { display: none; }
       .diagram-container { overflow-x: visible; }
-      svg { min-width: 0; }
+      svg { width: 100% !important; min-width: 0 !important; }
       [data-motion-controls], [data-motion-decorative] { display: none !important; }
       [data-motion-item] {
         opacity: 1 !important;
@@ -173,12 +188,26 @@
   <main data-motion-root data-motion-mode="step" data-step-count="8" data-step-current="8" data-frame="static" data-static-frame="complete">
     <p class="eyebrow">D4 · Sequence · Execution Visualizer</p>
     <h1>Process Execution Flow</h1>
-    <p class="subtitle">POST /api/v1/data/process/{project_id} · src/routes/data.py::process_endpoint · built from 6ff8fc3+dirty</p>
+    <p class="subtitle">POST /api/v1/data/process/{project_id} · src/routes/data.py::process_endpoint · built from f037569+dirty</p>
+
+    <input type="radio" name="diag-zoom" id="zoom-75" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-100" class="zoom-radio" checked>
+    <input type="radio" name="diag-zoom" id="zoom-125" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-150" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-200" class="zoom-radio">
+    <div class="zoom-bar" role="group" aria-label="Diagram zoom controls">
+      <span class="zoom-label">Zoom</span>
+      <label for="zoom-75" title="Zoom out to 75%">− 75%</label>
+      <label for="zoom-100" title="Reset zoom to 100%">100%</label>
+      <label for="zoom-125" title="Zoom in to 125%">125%</label>
+      <label for="zoom-150" title="Zoom in to 150%">150%</label>
+      <label for="zoom-200" title="Zoom in to 200%">200% +</label>
+    </div>
 
     <div class="diagram-container">
       <svg viewBox="0 0 1000 1040" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ragapp-process-title ragapp-process-desc">
         <title id="ragapp-process-title">RagApp Process Execution Flow</title>
-        <desc id="ragapp-process-desc">Twelve-step execution trace of POST /api/v1/data/process/{project_id} across Client, routes/data.py, Controllers, MongoDB (Models), and Local FS, showing ALT do_reset, LOOP for each asset, batched bulk_write(chunks), and early return after the first asset.</desc>
+        <desc id="ragapp-process-desc">Twelve-step execution trace of POST /api/v1/data/process/{project_id} across Client, routes/data.py, Controllers, MongoDB (Models), and Local FS, showing ALT do_reset, LOOP for each asset, batched bulk_write(chunks), and returning 200 PROCESSING_SUCCESS after all assets are processed.</desc>
         <defs>
           <marker id="ragapp-process-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
             <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
@@ -303,7 +332,7 @@
 
         <!-- Motion Step 6: Step 8 (LOOP for each asset + stale asset check + lazy_load) -->
         <g data-motion-item data-step="6" aria-label="Step 6: Loop for each asset, verify disk file or return 400 stale asset record, and lazy_load content">
-          <rect x="288" y="576" width="624" height="368" rx="4" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+          <rect x="288" y="576" width="624" height="312" rx="4" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
           <rect x="288" y="576" width="44" height="16" rx="2" fill="#f5f5f5" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
           <text x="310" y="588" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" font-weight="500" letter-spacing="0.12em">LOOP</text>
           <text x="344" y="588" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">[for each asset]</text>
@@ -328,8 +357,8 @@
           <text x="344" y="748" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">10. build DataChunk(_id, chunk_text, chunk_order=i+1)</text>
         </g>
 
-        <!-- Motion Step 8: Steps 11-12 (bulk_write(chunks) + 200 OK + early return callout) -->
-        <g data-motion-item data-step="8" aria-label="Step 8: Batch InsertOne into bulk_write(chunks), or 400 PROCESSING_FAILED, and return 200 PROCESSING_SUCCESS after first asset">
+        <!-- Motion Step 8: Steps 11-12 (bulk_write(chunks) + 200 OK after loop) -->
+        <g data-motion-item data-step="8" aria-label="Step 8: Batch InsertOne into bulk_write(chunks), or 400 PROCESSING_FAILED, and return 200 PROCESSING_SUCCESS after all assets">
           <path d="M304 796 H692" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#ragapp-process-arrow)"/>
           <rect x="512" y="780" width="180" height="14" fill="#f5f5f5"/>
           <text x="602" y="790" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">11a. insert_many_chunk(batch_size=100) -&gt; InsertOne</text>
@@ -338,19 +367,13 @@
           <rect x="524" y="820" width="160" height="14" fill="#f5f5f5"/>
           <text x="604" y="830" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, ui-monospace, monospace" font-size="8" font-weight="600" letter-spacing="0.04em">11b. bulk_write(chunks)</text>
 
-          <path d="M296 876 H104" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#ragapp-process-arrow)"/>
-          <rect x="128" y="860" width="144" height="14" fill="#f5f5f5"/>
-          <text x="200" y="870" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">400 PROCESSING_FAILED</text>
+          <path d="M296 872 H104" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#ragapp-process-arrow)"/>
+          <rect x="128" y="856" width="144" height="14" fill="#f5f5f5"/>
+          <text x="200" y="866" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">400 PROCESSING_FAILED</text>
 
-          <path d="M296 916 H104" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#ragapp-process-arrow)"/>
-          <rect x="116" y="900" width="168" height="14" fill="#f5f5f5"/>
-          <text x="200" y="910" text-anchor="middle" fill="#2d3142" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">12. 200 PROCESSING_SUCCESS</text>
-
-          <!-- Annotation Callout 2 -->
-          <rect x="112" y="796" width="176" height="24" fill="#f5f5f5"/>
-          <text x="116" y="812" fill="#bf4520" font-family="Instrument Serif, Noto Serif, serif" font-size="14" font-style="italic">⚠ returns after first asset</text>
-          <path d="M244 820 Q 272 868 296 916" fill="none" stroke="rgba(191,69,32,0.50)" stroke-width="1" stroke-dasharray="4,3"/>
-          <circle cx="296" cy="916" r="2" fill="#bf4520"/>
+          <path d="M296 928 H104" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#ragapp-process-arrow)"/>
+          <rect x="116" y="912" width="168" height="14" fill="#f5f5f5"/>
+          <text x="200" y="922" text-anchor="middle" fill="#2d3142" font-family="Geist Mono, ui-monospace, monospace" font-size="8" letter-spacing="0.04em">12. 200 PROCESSING_SUCCESS</text>
         </g>
 
         <!-- Decorative path draw on bulk_write(chunks) -->

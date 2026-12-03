@@ -70,9 +70,24 @@
     }
 
     svg { width: 100%; min-width: 1040px; display: block; }
+    .zoom-radio { position: absolute; opacity: 0; pointer-events: none; }
+    .zoom-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+    .zoom-bar .zoom-label { font-family: var(--font-mono); font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--color-muted); margin-right: 4px; }
+    .zoom-bar label { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 36px; padding: 0 10px; border: 1px solid var(--color-rule-solid); border-radius: 4px; background: #ffffff; color: var(--color-ink); font-family: var(--font-mono); font-size: 0.75rem; cursor: pointer; user-select: none; }
+    #zoom-75:checked ~ .zoom-bar label[for="zoom-75"],
+    #zoom-100:checked ~ .zoom-bar label[for="zoom-100"],
+    #zoom-125:checked ~ .zoom-bar label[for="zoom-125"],
+    #zoom-150:checked ~ .zoom-bar label[for="zoom-150"],
+    #zoom-200:checked ~ .zoom-bar label[for="zoom-200"] { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
+    #zoom-75:checked ~ .diagram-container svg { width: 75%; min-width: 780px; }
+    #zoom-100:checked ~ .diagram-container svg { width: 100%; min-width: 1040px; }
+    #zoom-125:checked ~ .diagram-container svg { width: 125%; min-width: 1300px; }
+    #zoom-150:checked ~ .diagram-container svg { width: 150%; min-width: 1560px; }
+    #zoom-200:checked ~ .diagram-container svg { width: 200%; min-width: 2080px; }
     @media print {
+      .zoom-bar { display: none; }
       .diagram-container { overflow-x: visible; }
-      svg { min-width: 0; }
+      svg { width: 100% !important; min-width: 0 !important; }
     }
 
     .cards {
@@ -171,6 +186,21 @@
       <p class="header-eyebrow">Data Model · D2 · MongoDB mini-rag</p>
       <h1>RagApp · Collections &amp; Indexes</h1>
       <p class="subtitle">Three MongoDB collections defined by Pydantic v2 schemas in <code>src/models/db_schemes/</code>, with unenforced ObjectId references and the unique compound index on <code>assets</code>.</p>
+    </div>
+
+    <!-- Zoom Controls (CSS-only) -->
+    <input type="radio" name="diag-zoom" id="zoom-75" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-100" class="zoom-radio" checked>
+    <input type="radio" name="diag-zoom" id="zoom-125" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-150" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-200" class="zoom-radio">
+    <div class="zoom-bar" role="group" aria-label="Diagram zoom controls">
+      <span class="zoom-label">Zoom</span>
+      <label for="zoom-75" title="Zoom out to 75%">− 75%</label>
+      <label for="zoom-100" title="Reset zoom to 100%">100%</label>
+      <label for="zoom-125" title="Zoom in to 125%">125%</label>
+      <label for="zoom-150" title="Zoom in to 150%">150%</label>
+      <label for="zoom-200" title="Zoom in to 200%">200% +</label>
     </div>
 
     <!-- Main Diagram -->
@@ -443,7 +473,7 @@
     <!-- Footer -->
     <div class="footer">
       <span>RagApp · Data Model (D2)</span>
-      <span>built from 6ff8fc3+dirty</span>
+      <span>built from f037569+dirty</span>
     </div>
 
   </div>
