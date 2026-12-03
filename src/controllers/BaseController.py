@@ -21,4 +21,8 @@ class BaseController:
 
     def generate_random_string(self, original_filename: str, project_id: str) -> str:
         """Build a filename stem: <8 random chars>_<project_id>_<original name>."""
-        return ''.join(random.choices(string.ascii_letters + string.digits, k=8)) + f"_{project_id}_" + original_filename
+        return (
+            "".join(random.choices(string.ascii_letters + string.digits, k=8))
+            + f"_{project_id}_"
+            + original_filename
+        )

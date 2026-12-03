@@ -30,7 +30,10 @@ class DataController(BaseController):
 
         # UploadFile.size is None unless the client sent a Content-Length,
         # so this only guards when the size is actually known.
-        if file.size is not None and file.size > self.app_settings.FILE_MAX_SIZE_MB * 1024 * 1024:
+        if (
+            file.size is not None
+            and file.size > self.app_settings.FILE_MAX_SIZE_MB * 1024 * 1024
+        ):
             return False, ResponseSignal.FILE_SIZE_EXCEEDED.value
 
         return True, ResponseSignal.FILE_VALIDATION_SUCCESS.value
@@ -44,21 +47,29 @@ class DataController(BaseController):
         project_path = ProjectController().get_project_path(project_id=project_id)
         cleaned_filename = self.get_clean_filename(original_filename=original_filename)
 
-        random_filename = self.generate_random_string(original_filename=original_filename, project_id=project_id)
-        new_file_path = os.path.join(project_path, random_filename + "_" + cleaned_filename)
+        random_filename = self.generate_random_string(
+            original_filename=original_filename, project_id=project_id
+        )
+        new_file_path = os.path.join(
+            project_path, random_filename + "_" + cleaned_filename
+        )
 
         try:
             while os.path.exists(new_file_path):
-                random_filename = self.generate_random_string(original_filename=original_filename, project_id=project_id)
-                new_file_path = os.path.join(project_path, random_filename + "_" + cleaned_filename)
+                random_filename = self.generate_random_string(
+                    original_filename=original_filename, project_id=project_id
+                )
+                new_file_path = os.path.join(
+                    project_path, random_filename + "_" + cleaned_filename
+                )
         except Exception:
             return JSONResponse(
                 status_code=500,
-                content={"signal": ResponseSignal.FILE_GENERATION_ERROR.value}
+                content={"signal": ResponseSignal.FILE_GENERATION_ERROR.value},
             )
-        return new_file_path , random_filename + "_" + cleaned_filename
+        return new_file_path, random_filename + "_" + cleaned_filename
 
     def get_clean_filename(self, original_filename: str) -> str:
         """Replace path-unsafe characters with '_' so the name is safe on disk."""
-        cleaned_file_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', original_filename)
+        cleaned_file_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", original_filename)
         return cleaned_file_name.strip()

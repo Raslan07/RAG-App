@@ -1,53 +1,60 @@
-# mini-rag
+# RAG App
 
-This is a minimal implementation of the RAG model for question answering.
+A minimal RAG application for question answering, built with FastAPI, LangChain, and MongoDB.
 
 ## Requirements
 
-- Python 3.8 or later
+- Python 3.15
+- [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- Docker with Docker Compose
 
-#### Install Python using MiniConda
+## Set up the environment
 
-1) Download and install MiniConda from [here](https://docs.anaconda.com/free/miniconda/#quick-command-line-install)
-2) Create a new environment using the following command:
-```bash
-$ conda create -n mini-rag python=3.15
-```
-3) Activate the environment:
-```bash
-$ conda activate mini-rag-app
-```
-
-### (Optional) Setup you command line interface for better readability
+Install the project's Python version and dependencies from the lockfile:
 
 ```bash
-export PS1="\[\033[01;32m\]\u@\h:\w\n\[\033[00m\]\$ "
+uv python install 3.15
+uv sync --locked
 ```
 
-## Installation
+## Start MongoDB
 
-### Install the required packages
+Create `docker/.env` with the MongoDB credentials used in your `MONGODB_URL`:
+
+```dotenv
+MONGO_INITDB_ROOT_USERNAME=<username>
+MONGO_INITDB_ROOT_PASSWORD=<password>
+```
+
+Start the MongoDB service:
 
 ```bash
-$ pip install -r requirements.txt
+docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
 ```
 
-### Setup the environment variables
+Stop the service when you're done:
 
 ```bash
-$ cp .env.example .env
+docker compose --env-file docker/.env -f docker/docker-compose.yml down
 ```
 
-Set your environment variables in the `.env` file. Like `OPENAI_API_KEY` value.
+The Compose file persists MongoDB data in a named volume, which is retained when you run `down`.
 
+## Configure and run the app
 
-## Run the FastAPI server
+Create a root `.env` file and configure the MongoDB connection. The credentials should match those in `docker/.env`:
+
+```dotenv
+MONGODB_URL=mongodb://<username>:<password>@localhost:27007/?authSource=admin
+MONGODB_DATABASE=mini-rag
+```
+
+Run the FastAPI development server from the repository root:
 
 ```bash
-$ uv run fastapi dev main.py
+uv run --env-file .env fastapi dev src/main.py
 ```
 
+## Postman collection
 
-## POSTMAN Collection
-
-Download the POSTMAN collection from [/assets/My Collection.postman_collection.json](/assets/My Collection.postman_collection.json)
+The Postman collection is available at [`src/assets/My Collection.postman_collection.json`](src/assets/My%20Collection.postman_collection.json).
