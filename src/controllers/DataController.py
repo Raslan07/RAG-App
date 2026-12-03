@@ -47,18 +47,14 @@ class DataController(BaseController):
         project_path = ProjectController().get_project_path(project_id=project_id)
         cleaned_filename = self.get_clean_filename(original_filename=original_filename)
 
-        random_filename = self.generate_random_string(
-            original_filename=original_filename, project_id=project_id
-        )
+        random_filename = self.generate_random_string(project_id=project_id)
         new_file_path = os.path.join(
             project_path, random_filename + "_" + cleaned_filename
         )
 
         try:
             while os.path.exists(new_file_path):
-                random_filename = self.generate_random_string(
-                    original_filename=original_filename, project_id=project_id
-                )
+                random_filename = self.generate_random_string(project_id=project_id)
                 new_file_path = os.path.join(
                     project_path, random_filename + "_" + cleaned_filename
                 )
