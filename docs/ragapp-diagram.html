@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>mini-RAG — System Architecture &amp; Execution Dataflows</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :root {
+      --color-paper: #f5f5f5;
+      --color-paper-2: #ececec;
+      --color-ink: #2d3142;
+      --color-ink-strong: #111111;
+      --color-muted: #4f5d75;
+      --color-soft: #5a6580;
+      --color-accent: #bf4520;
+      --color-accent-tint: rgba(191, 69, 32, 0.08);
+      --color-link: #2e5aa8;
+      --color-rule: rgba(45, 49, 66, 0.12);
+      --color-rule-solid: #bfc0c0;
+      --font-sans: 'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', serif;
+      --font-mono: 'Geist Mono', ui-monospace, monospace;
+      --motion-fast: 160ms;
+      --motion-step: 480ms;
+      --motion-hold: 720ms;
+      --motion-total: 5200ms;
+      --motion-ease: cubic-bezier(.2, .8, .2, 1);
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 48px 32px 64px;
+      color: var(--color-ink);
+      background: var(--color-paper);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+    }
+
+    .page-shell {
+      width: min(100%, 1040px);
+      margin: 0 auto;
+    }
+
+    .page-header {
+      margin-bottom: 40px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--color-rule);
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--color-muted);
+      font: 500 11px/1.4 var(--font-mono);
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      color: var(--color-ink-strong);
+      font: 400 36px/1.12 var(--font-serif);
+    }
+
+    .subtitle {
+      margin: 0;
+      max-width: 72ch;
+      color: var(--color-muted);
+      font: 400 14px/1.55 var(--font-sans);
+    }
+
+    .diagram-section {
+      margin: 0 0 48px;
+      padding-bottom: 32px;
+      border-bottom: 1px solid var(--color-rule);
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      color: var(--color-ink-strong);
+      font: 400 28px/1.15 var(--font-serif);
+    }
+
+    [data-motion-root] {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+    }
+
+    .diagram-container {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      min-width: 960px;
+    }
+
+    /* Static source is complete. Only an initialized enhancement hides items. */
+    .motion-ready [data-motion-item] {
+      opacity: .12;
+      transform: translateY(8px);
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: opacity var(--motion-step) var(--motion-ease),
+                  transform var(--motion-step) var(--motion-ease);
+    }
+    .motion-ready [data-motion-item].is-visible,
+    .motion-ready[data-frame="end"] [data-motion-item],
+    .motion-ready[data-frame="static"] [data-motion-item] {
+      opacity: 1;
+      transform: none;
+    }
+    .draw-path {
+      fill: none;
+      stroke: var(--color-accent);
+      stroke-width: 2.5;
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+      pointer-events: none;
+    }
+    .motion-ready .draw-path.is-visible {
+      animation: draw-path var(--motion-step) linear forwards;
+    }
+    .flow-token { opacity: 0; pointer-events: none; }
+    .motion-ready.is-playing .flow-token.is-visible {
+      opacity: 1;
+      animation: token-flow 2.4s linear 1 forwards;
+    }
+    .motion-ready[data-motion-mode="loop"].is-playing .flow-token.is-visible {
+      animation-iteration-count: infinite;
+    }
+    @keyframes draw-path { to { stroke-dashoffset: 0; } }
+    @keyframes token-flow {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(64px); }
+    }
+
+    [data-motion-controls] {
+      display: none;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--color-rule);
+    }
+    .motion-ready [data-motion-controls] { display: flex; }
+    [data-motion-controls][hidden] { display: none !important; }
+    [data-motion-controls] button {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--color-muted);
+      border-radius: 4px;
+      color: var(--color-ink);
+      background: var(--color-paper);
+      font: 600 12px/1 var(--font-sans);
+      cursor: pointer;
+    }
+    [data-motion-controls] button:hover { border-color: var(--color-accent); }
+    [data-motion-controls] button:focus-visible {
+      outline: 3px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    [data-motion-controls] button:disabled { cursor: not-allowed; opacity: .45; }
+    .keyboard-help {
+      color: var(--color-soft);
+      font: 400 11px/1.4 var(--font-mono);
+    }
+    [data-motion-status-visible] {
+      margin-left: auto;
+      color: var(--color-muted);
+      font: 500 12px/1.4 var(--font-mono);
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0,0,0,0);
+      white-space: nowrap;
+      border: 0;
+    }
+    noscript p {
+      margin: 12px 0 0;
+      color: var(--color-muted);
+      font: 500 12px/1.4 var(--font-mono);
+    }
+
+    /* Summary Cards */
+    .summary-section {
+      margin-top: 16px;
+    }
+    .cards-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr 0.85fr;
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .cards-grid-wide {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid var(--color-rule);
+      border-radius: 6px;
+      padding: 1.25rem;
+    }
+    .card-defect {
+      border-color: rgba(191, 69, 32, 0.35);
+      background: #ffffff;
+    }
+    .card h3 {
+      margin: 0 0 10px;
+      color: var(--color-ink-strong);
+      font: 600 13px/1.3 var(--font-sans);
+      letter-spacing: .01em;
+    }
+    .card ul {
+      margin: 0;
+      padding-left: 16px;
+      font: 400 12.5px/1.55 var(--font-sans);
+      color: var(--color-ink);
+    }
+    .card li + li { margin-top: 6px; }
+    .card code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: var(--color-paper-2);
+      padding: 1px 4px;
+      border-radius: 3px;
+      color: var(--color-ink-strong);
+    }
+    .tag-accent {
+      display: inline-block;
+      font: 600 10px/1 var(--font-mono);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--color-accent);
+      background: var(--color-accent-tint);
+      padding: 3px 6px;
+      border-radius: 3px;
+      margin-bottom: 8px;
+    }
+
+    @media (max-width: 820px) {
+      .cards-grid, .cards-grid-wide {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    html[data-motion="static"] [data-motion-controls],
+    html[data-motion="static"] [data-motion-decorative] { display: none !important; }
+    html[data-motion="static"] [data-motion-item] {
+      opacity: 1 !important;
+      transform: none !important;
+      animation: none !important;
+      transition: none !important;
+    }
+    html[data-motion="step"] [data-motion-controls],
+    html[data-motion="step"] [data-motion-decorative] { display: none !important; }
+    html[data-motion="step"] [data-motion-item] {
+      animation: none !important;
+      transition: none !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .001ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .001ms !important;
+      }
+      [data-motion-item] { opacity: 1 !important; transform: none !important; }
+      [data-motion-decorative] { display: none !important; }
+      [data-motion-controls] { display: none !important; }
+    }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+      [data-motion-controls], [data-motion-decorative] { display: none !important; }
+      [data-motion-item] {
+        opacity: 1 !important;
+        transform: none !important;
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell" data-motion-root data-motion-mode="step" data-step-count="6" data-step-current="6" data-frame="static" data-static-frame="complete">
+    <header class="page-header">
+      <p class="eyebrow">d:\RagApp · Verified Codebase Architecture</p>
+      <h1>mini-RAG System Architecture &amp; Execution Dataflows</h1>
+      <p class="subtitle">Interactive architectural overview, upload pipeline, and document chunking execution flows for FastAPI, Motor/MongoDB 8.3.17, and LangChain.</p>
+    </header>
+
+    <!-- =====================================================================
+         DIAGRAM 1: SYSTEM ARCHITECTURE & LAYER DATAFLOW
+         ===================================================================== -->
+    <section class="diagram-section">
+      <p class="eyebrow">Diagram 01 · System Architecture</p>
+      <h2>Layered Architecture &amp; Dependency Spine</h2>
+
+      <div class="diagram-container">
+        <svg viewBox="0 0 960 524" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="arch-title arch-desc">
+          <title id="arch-title">mini-RAG System Architecture</title>
+          <desc id="arch-desc">Three-zone architecture showing Client and FastAPI routing, Controllers and LangChain processing, and Disk, MongoDB, and Settings persistence.</desc>
+          <defs>
+            <marker id="arch-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+            </marker>
+            <marker id="arch-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+            </marker>
+            <marker id="arch-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+            </marker>
+          </defs>
+
+          <rect width="960" height="524" fill="#f5f5f5"/>
+
+          <!-- Zones -->
+          <rect x="40" y="40" width="216" height="388" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="52" y="60" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">API &amp; ROUTING</text>
+
+          <rect x="344" y="40" width="240" height="388" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="356" y="60" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">CONTROLLERS &amp; MODELS</text>
+
+          <rect x="672" y="40" width="248" height="388" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="684" y="60" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">STORAGE &amp; CONFIG</text>
+
+          <!-- Connectors -->
+          <!-- 1. Client -> FastAPI App -->
+          <path d="M 148 156 V 204" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+          <rect x="116" y="170" width="64" height="18" fill="#f5f5f5"/>
+          <text x="148" y="182" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">HTTP/1.1</text>
+
+          <!-- 2. FastAPI App -> Schemas -->
+          <path d="M 148 280 V 328" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+          <rect x="114" y="294" width="68" height="18" fill="#f5f5f5"/>
+          <text x="148" y="306" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">VALIDATE</text>
+
+          <!-- 3. FastAPI App -> Controllers -->
+          <path d="M 244 228 H 292 Q 300 228 300 220 V 126 Q 300 118 308 118 H 356" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arch-arrow-accent)"/>
+          <rect x="266" y="164" width="68" height="18" fill="#f5f5f5"/>
+          <text x="300" y="176" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">DISPATCH</text>
+
+          <!-- 4. FastAPI App -> Data Models -->
+          <path d="M 244 256 H 292 Q 300 256 300 264 V 358 Q 300 366 308 366 H 356" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arch-arrow-link)"/>
+          <rect x="268" y="304" width="64" height="18" fill="#f5f5f5"/>
+          <text x="300" y="316" text-anchor="middle" fill="#2e5aa8" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">DB CRUD</text>
+
+          <!-- 5. Controllers -> LangChain -->
+          <path d="M 464 156 V 204" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+          <rect x="424" y="170" width="80" height="18" fill="#f5f5f5"/>
+          <text x="464" y="182" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">LOAD/SPLIT</text>
+
+          <!-- 6. Controllers -> Disk FS -->
+          <path d="M 572 118 H 684" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+          <rect x="594" y="108" width="68" height="18" fill="#f5f5f5"/>
+          <text x="628" y="120" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">AIOFILES</text>
+
+          <!-- 7. Data Models -> MongoDB -->
+          <path d="M 572 356 H 620 Q 628 356 628 348 V 250 Q 628 242 636 242 H 684" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arch-arrow-link)"/>
+          <rect x="588" y="290" width="80" height="18" fill="#f5f5f5"/>
+          <text x="628" y="302" text-anchor="middle" fill="#2e5aa8" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">MOTOR:27007</text>
+
+          <!-- 8. Settings -> Data Models -->
+          <path d="M 684 380 H 572" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arch-arrow)"/>
+          <rect x="598" y="370" width="60" height="18" fill="#f5f5f5"/>
+          <text x="628" y="382" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">CONFIG</text>
+
+          <!-- Nodes -->
+          <!-- Step 1: API & Routing + Schemas -->
+          <g data-motion-item data-step="1" aria-label="Step 1: Client sends HTTP requests to FastAPI lifespan, routers, and Pydantic schemas">
+            <rect x="52" y="80" width="192" height="76" rx="6" fill="#f5f5f5"/>
+            <rect x="52" y="80" width="192" height="76" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+            <rect x="64" y="90" width="44" height="14" rx="2" fill="rgba(45,49,66,0.06)"/>
+            <text x="86" y="100" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, monospace" font-size="8">INPUT</text>
+            <text x="64" y="124" fill="#2d3142" font-family="Geist, sans-serif" font-size="12" font-weight="600">HTTP Client</text>
+            <text x="64" y="140" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">/api/v1 · JSON / file</text>
+
+            <rect x="52" y="204" width="192" height="76" rx="6" fill="#f5f5f5"/>
+            <rect x="52" y="204" width="192" height="76" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+            <rect x="64" y="214" width="44" height="14" rx="2" fill="rgba(191,69,32,0.14)"/>
+            <text x="86" y="224" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, monospace" font-size="8">FOCAL</text>
+            <text x="64" y="248" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">FastAPI + Lifespan</text>
+            <text x="64" y="264" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">main.py · base &amp; data</text>
+
+            <rect x="52" y="328" width="192" height="76" rx="6" fill="#f5f5f5"/>
+            <rect x="52" y="328" width="192" height="76" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+            <rect x="64" y="338" width="52" height="14" rx="2" fill="rgba(45,49,66,0.06)"/>
+            <text x="90" y="348" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, monospace" font-size="8">SCHEMA</text>
+            <text x="64" y="372" fill="#2d3142" font-family="Geist, sans-serif" font-size="12" font-weight="600">Request &amp; Signals</text>
+            <text x="64" y="388" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">ProcessRequest · Enums</text>
+          </g>
+
+          <!-- Step 2: Controllers, LangChain, Models & Storage/Config -->
+          <g data-motion-item data-step="2" aria-label="Step 2: Controllers, LangChain splitters, and Motor models persist to Disk FS and MongoDB 8.3.17">
+            <rect x="356" y="80" width="216" height="76" rx="6" fill="#f5f5f5"/>
+            <rect x="356" y="80" width="216" height="76" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+            <rect x="368" y="90" width="60" height="14" rx="2" fill="rgba(45,49,66,0.06)"/>
+            <text x="398" y="100" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8">SERVICE</text>
+            <text x="368" y="124" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">Controllers</text>
+            <text x="368" y="140" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Base · Project · Data · Process</text>
+
+            <rect x="684" y="80" width="224" height="76" rx="6" fill="#f5f5f5"/>
+            <rect x="684" y="80" width="224" height="76" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+            <rect x="696" y="90" width="48" height="14" rx="2" fill="rgba(45,49,66,0.08)"/>
+            <text x="720" y="100" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8">STORE</text>
+            <text x="696" y="124" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">Disk Filesystem</text>
+            <text x="696" y="140" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">src/assets/files/{project_id}</text>
+
+            <rect x="356" y="204" width="216" height="76" rx="6" fill="#f5f5f5"/>
+            <rect x="356" y="204" width="216" height="76" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+            <rect x="368" y="214" width="68" height="14" rx="2" fill="rgba(45,49,66,0.06)"/>
+            <text x="402" y="224" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8">PIPELINE</text>
+            <text x="368" y="248" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">LangChain Splitters</text>
+            <text x="368" y="264" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Text / PyMuPDF · Recursive</text>
+
+            <rect x="356" y="328" width="216" height="76" rx="6" fill="#f5f5f5"/>
+            <rect x="356" y="328" width="216" height="76" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+            <rect x="368" y="338" width="52" height="14" rx="2" fill="rgba(45,49,66,0.06)"/>
+            <text x="394" y="348" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8">MODEL</text>
+            <text x="368" y="372" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">Motor Data Models</text>
+            <text x="368" y="388" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Project · Asset · ChunkModel</text>
+
+            <rect x="684" y="328" width="224" height="76" rx="6" fill="#f5f5f5"/>
+            <rect x="684" y="328" width="224" height="76" rx="6" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.25)" stroke-width="1" stroke-dasharray="4,3"/>
+            <rect x="696" y="338" width="52" height="14" rx="2" fill="rgba(45,49,66,0.06)"/>
+            <text x="722" y="348" text-anchor="middle" fill="#5a6580" font-family="Geist Mono, monospace" font-size="8">CONFIG</text>
+            <text x="696" y="372" fill="#2d3142" font-family="Geist, sans-serif" font-size="12" font-weight="600">Settings (.env)</text>
+            <text x="696" y="388" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">MONGODB_URL · MAX_SIZE_MB</text>
+
+            <rect x="684" y="204" width="224" height="76" rx="6" fill="#f5f5f5"/>
+            <rect x="684" y="204" width="224" height="76" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+            <rect x="696" y="214" width="52" height="14" rx="2" fill="rgba(45,49,66,0.08)"/>
+            <text x="722" y="224" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8">DOCKER</text>
+            <text x="696" y="248" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">MongoDB 8.3.17</text>
+            <text x="696" y="264" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">projects · assets · chunks</text>
+          </g>
+
+          <!-- Decorative motion primitives -->
+          <path data-motion-item data-step="2" data-motion-decorative aria-hidden="true" focusable="false" pathLength="1" class="draw-path" d="M 244 228 H 292 Q 300 228 300 220 V 126 Q 300 118 308 118 H 356"/>
+
+          <!-- Bottom Legend Strip -->
+          <line x1="40" y1="452" x2="920" y2="452" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+          <rect x="40" y="472" width="16" height="12" rx="3" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <text x="64" y="482" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Focal Entrypoint</text>
+
+          <rect x="196" y="472" width="16" height="12" rx="3" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <text x="220" y="482" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Backend Service / Model</text>
+
+          <rect x="384" y="472" width="16" height="12" rx="3" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+          <text x="408" y="482" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Disk / MongoDB Store</text>
+
+          <line x1="560" y1="478" x2="592" y2="478" stroke="#2e5aa8" stroke-width="1.5"/>
+          <text x="600" y="482" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Motor Async DB Path</text>
+
+          <line x1="744" y1="478" x2="776" y2="478" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+          <text x="784" y="482" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Settings Config</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         DIAGRAM 2: UPLOAD EXECUTION & DATAFLOW
+         ===================================================================== -->
+    <section class="diagram-section">
+      <p class="eyebrow">Diagram 02 · Upload Pipeline</p>
+      <h2>Upload Execution: POST /api/v1/data/upload/{project_id}</h2>
+
+      <div class="diagram-container">
+        <svg viewBox="0 0 960 568" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="upload-title upload-desc">
+          <title id="upload-title">Upload Endpoint Execution Flow</title>
+          <desc id="upload-desc">Step-by-step execution across Client, Routes, Controllers and Filesystem, and MongoDB for uploading a file.</desc>
+          <defs>
+            <marker id="upload-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+            </marker>
+            <marker id="upload-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+            </marker>
+            <marker id="upload-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+            </marker>
+          </defs>
+
+          <rect width="960" height="568" fill="#f5f5f5"/>
+
+          <!-- Swimlanes (x=80..880, leaving 0..80 left gutter and 880..960 right gutter) -->
+          <rect x="80" y="40" width="800" height="96" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="92" y="64" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">CLIENT</text>
+
+          <rect x="80" y="144" width="800" height="112" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="92" y="168" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">ROUTES</text>
+          <text x="92" y="184" fill="#5a6580" font-family="Geist Mono, monospace" font-size="8">data.py</text>
+
+          <rect x="80" y="264" width="800" height="112" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="92" y="288" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">CTRL &amp; FS</text>
+          <text x="92" y="304" fill="#5a6580" font-family="Geist Mono, monospace" font-size="8">aiofiles</text>
+
+          <rect x="80" y="384" width="800" height="104" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="92" y="408" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">MONGODB</text>
+          <text x="92" y="424" fill="#5a6580" font-family="Geist Mono, monospace" font-size="8">Motor</text>
+
+          <!-- Connectors -->
+          <!-- N1 -> N3 -->
+          <path d="M 276 120 V 168" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#upload-arrow)"/>
+          <rect x="238" y="135" width="76" height="18" fill="#f5f5f5"/>
+          <text x="276" y="147" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">MULTIPART</text>
+
+          <!-- N3 -> N7 (projects, routed in left gutter x=36) -->
+          <path d="M 184 200 H 44 Q 36 200 36 208 V 428 Q 36 436 44 436 H 432" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#upload-arrow-link)"/>
+          <rect x="2" y="308" width="68" height="18" fill="#f5f5f5"/>
+          <text x="36" y="320" text-anchor="middle" fill="#2e5aa8" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">GET/CREATE</text>
+
+          <!-- N3 -> N5 (validate & path) -->
+          <path d="M 276 232 V 288" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#upload-arrow)"/>
+          <rect x="240" y="251" width="72" height="18" fill="#f5f5f5"/>
+          <text x="276" y="263" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">VALIDATE</text>
+
+          <!-- N5 -> N4 (400 error branch) -->
+          <path d="M 368 304 H 392 Q 400 304 400 296 V 208 Q 400 200 408 200 H 432" fill="none" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#upload-arrow-accent)"/>
+          <rect x="364" y="244" width="72" height="18" fill="#f5f5f5"/>
+          <text x="400" y="256" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">400 ERROR</text>
+
+          <!-- N5 -> N6 (write file) -->
+          <path d="M 368 328 H 432" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#upload-arrow-accent)"/>
+          <rect x="368" y="318" width="64" height="18" fill="#f5f5f5"/>
+          <text x="400" y="330" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">WRITE FS</text>
+
+          <!-- N6 -> N8 (insert asset) -->
+          <path d="M 616 320 H 640 Q 648 320 648 328 V 428 Q 648 436 656 436 H 680" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#upload-arrow-link)"/>
+          <rect x="612" y="366" width="72" height="18" fill="#f5f5f5"/>
+          <text x="648" y="378" text-anchor="middle" fill="#2e5aa8" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">INSERT DOC</text>
+
+          <!-- N8 -> N2 (200 OK, routed in right gutter x=924) -->
+          <path d="M 864 436 H 916 Q 924 436 924 428 V 96 Q 924 88 916 88 H 864" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#upload-arrow)"/>
+          <rect x="890" y="252" width="68" height="18" fill="#f5f5f5"/>
+          <text x="924" y="264" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">200 OK</text>
+
+          <!-- N4 -> N2 (400/500 response) -->
+          <path d="M 616 200 H 764 Q 772 200 772 192 V 120" fill="none" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#upload-arrow-accent)"/>
+          <rect x="664" y="190" width="68" height="18" fill="#f5f5f5"/>
+          <text x="698" y="202" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">400 / 500</text>
+
+          <!-- Nodes -->
+          <!-- Step 3: Upload Request, Project Lookup & Validation -->
+          <g data-motion-item data-step="3" aria-label="Step 3: Client posts multipart file, ProjectDataModel finds or creates project, DataController validates and builds path">
+            <rect x="184" y="56" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="184" y="56" width="184" height="64" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+            <text x="196" y="84" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">POST /upload/{id}</text>
+            <text x="196" y="102" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">UploadFile · multipart</text>
+
+            <rect x="184" y="168" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="184" y="168" width="184" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+            <text x="196" y="196" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">upload_data()</text>
+            <text x="196" y="214" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">init ProjectDataModel</text>
+
+            <rect x="432" y="404" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="432" y="404" width="184" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+            <text x="444" y="432" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">projects collection</text>
+            <text x="444" y="450" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">find_one / insert_one</text>
+
+            <rect x="184" y="288" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="184" y="288" width="184" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+            <text x="196" y="316" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">DataController</text>
+            <text x="196" y="334" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">validate · 8ch_proj_fn_fn</text>
+          </g>
+
+          <!-- Step 4: Disk Write, Error Guards, Asset Insert & Response -->
+          <g data-motion-item data-step="4" aria-label="Step 4: aiofiles writes 512KB chunks before AssetDataModel inserts into assets and returns 200 or 400/500">
+            <rect x="432" y="168" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="432" y="168" width="184" height="64" rx="6" fill="rgba(191,69,32,0.05)" stroke="rgba(191,69,32,0.50)" stroke-width="1" stroke-dasharray="4,4"/>
+            <text x="444" y="196" fill="#bf4520" font-family="Geist, sans-serif" font-size="12" font-weight="600">400 / 500 Guards</text>
+            <text x="444" y="214" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">type · size · no filename</text>
+
+            <rect x="432" y="288" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="432" y="288" width="184" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+            <text x="444" y="316" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">aiofiles 512KB Write</text>
+            <text x="444" y="334" fill="#bf4520" font-family="Geist Mono, monospace" font-size="9">disk before DB · orphan</text>
+
+            <rect x="680" y="404" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="680" y="404" width="184" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+            <text x="692" y="432" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">assets collection</text>
+            <text x="692" y="450" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">insert_one · getsize()</text>
+
+            <rect x="680" y="56" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="680" y="56" width="184" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+            <text x="692" y="84" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">JSONResponse</text>
+            <text x="692" y="102" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">signal + file_id (200)</text>
+          </g>
+
+          <!-- Decorative motion -->
+          <circle data-motion-item data-step="4" data-motion-decorative aria-hidden="true" focusable="false" class="flow-token" cx="368" cy="328" r="5" fill="#bf4520"/>
+
+          <!-- Bottom Legend Strip -->
+          <line x1="80" y1="508" x2="880" y2="508" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+          <rect x="80" y="528" width="16" height="12" rx="3" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <text x="104" y="538" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Route Entrypoint</text>
+
+          <rect x="240" y="528" width="16" height="12" rx="3" fill="rgba(191,69,32,0.05)" stroke="rgba(191,69,32,0.50)" stroke-width="1" stroke-dasharray="3,2"/>
+          <text x="264" y="538" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">400 / 500 Guard</text>
+
+          <line x1="404" y1="534" x2="436" y2="534" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="4,3"/>
+          <text x="444" y="538" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Error Branch</text>
+
+          <line x1="564" y1="534" x2="596" y2="534" stroke="#2e5aa8" stroke-width="1.5"/>
+          <text x="604" y="538" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">MongoDB Write</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         DIAGRAM 3: PROCESS EXECUTION & DATAFLOW
+         ===================================================================== -->
+    <section class="diagram-section">
+      <p class="eyebrow">Diagram 03 · Chunking Pipeline</p>
+      <h2>Process Execution: POST /api/v1/data/process/{project_id}</h2>
+
+      <div class="diagram-container">
+        <svg viewBox="0 0 960 568" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="process-title process-desc">
+          <title id="process-title">Process Endpoint Execution Flow</title>
+          <desc id="process-desc">Execution flow for loading files with LangChain, splitting into chunks, bulk writing to MongoDB, and the early-return loop defect.</desc>
+          <defs>
+            <marker id="process-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+            </marker>
+            <marker id="process-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+            </marker>
+            <marker id="process-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+            </marker>
+          </defs>
+
+          <rect width="960" height="568" fill="#f5f5f5"/>
+
+          <!-- Swimlanes (x=80..880, leaving 0..80 left gutter and 880..960 right gutter) -->
+          <rect x="80" y="40" width="800" height="96" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="92" y="64" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">CLIENT</text>
+
+          <rect x="80" y="144" width="800" height="112" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="92" y="168" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">ROUTES</text>
+          <text x="92" y="184" fill="#5a6580" font-family="Geist Mono, monospace" font-size="8">data.py</text>
+
+          <rect x="80" y="264" width="800" height="112" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="92" y="288" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">LANGCHAIN</text>
+          <text x="92" y="304" fill="#5a6580" font-family="Geist Mono, monospace" font-size="8">ProcessCtrl</text>
+
+          <rect x="80" y="384" width="800" height="104" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="1"/>
+          <text x="92" y="408" fill="#5a6580" font-family="Geist Mono, monospace" font-size="9" font-weight="500" letter-spacing="0.16em">MONGODB</text>
+          <text x="92" y="424" fill="#5a6580" font-family="Geist Mono, monospace" font-size="8">Motor</text>
+
+          <!-- Connectors -->
+          <!-- P1 -> P3 -->
+          <path d="M 276 120 V 168" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#process-arrow)"/>
+          <rect x="238" y="135" width="76" height="18" fill="#f5f5f5"/>
+          <text x="276" y="147" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">JSON BODY</text>
+
+          <!-- P3 -> P7 (do_reset & assets, routed in left gutter x=36) -->
+          <path d="M 184 200 H 44 Q 36 200 36 208 V 428 Q 36 436 44 436 H 432" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#process-arrow-link)"/>
+          <rect x="2" y="308" width="68" height="18" fill="#f5f5f5"/>
+          <text x="36" y="320" text-anchor="middle" fill="#2e5aa8" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">RESET/FIND</text>
+
+          <!-- P3 -> P4 (400 guards) -->
+          <path d="M 368 192 H 432" fill="none" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#process-arrow-accent)"/>
+          <rect x="368" y="182" width="64" height="18" fill="#f5f5f5"/>
+          <text x="400" y="194" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">400 FAIL</text>
+
+          <!-- P3 -> P5 (load file) -->
+          <path d="M 276 232 V 288" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#process-arrow)"/>
+          <rect x="238" y="251" width="76" height="18" fill="#f5f5f5"/>
+          <text x="276" y="263" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">FOR ASSET</text>
+
+          <!-- P5 -> P6 (split docs) -->
+          <path d="M 368 320 H 432" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#process-arrow)"/>
+          <rect x="368" y="310" width="64" height="18" fill="#f5f5f5"/>
+          <text x="400" y="322" text-anchor="middle" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">SPLIT DOCS</text>
+
+          <!-- P6 -> P8 (bulk_write) -->
+          <path d="M 616 320 H 640 Q 648 320 648 328 V 428 Q 648 436 656 436 H 680" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#process-arrow-link)"/>
+          <rect x="612" y="366" width="72" height="18" fill="#f5f5f5"/>
+          <text x="648" y="378" text-anchor="middle" fill="#2e5aa8" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">BATCH=100</text>
+
+          <!-- P8 -> P2 (early return defect, routed in right gutter x=924) -->
+          <path d="M 864 436 H 916 Q 924 436 924 428 V 96 Q 924 88 916 88 H 864" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#process-arrow-accent)"/>
+          <rect x="888" y="252" width="72" height="18" fill="#f5f5f5"/>
+          <text x="924" y="264" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">EARLY RET</text>
+
+          <!-- P4 -> P2 -->
+          <path d="M 616 200 H 764 Q 772 200 772 192 V 120" fill="none" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#process-arrow-accent)"/>
+          <rect x="664" y="190" width="68" height="18" fill="#f5f5f5"/>
+          <text x="698" y="202" text-anchor="middle" fill="#bf4520" font-family="Geist Mono, monospace" font-size="8" letter-spacing="0.06em">400 ERROR</text>
+
+          <!-- Nodes -->
+          <!-- Step 5: Process Request, Reset & Asset Lookup -->
+          <g data-motion-item data-step="5" aria-label="Step 5: Client sends ProcessRequest JSON, process_endpoint runs optional do_reset, queries assets, and checks 400 guards">
+            <rect x="184" y="56" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="184" y="56" width="184" height="64" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+            <text x="196" y="84" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">POST /process/{id}</text>
+            <text x="196" y="102" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">chunk_size · do_reset</text>
+
+            <rect x="184" y="168" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="184" y="168" width="184" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+            <text x="196" y="196" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">process_endpoint()</text>
+            <text x="196" y="214" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">init Chunk &amp; Project</text>
+
+            <rect x="432" y="404" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="432" y="404" width="184" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+            <text x="444" y="432" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">assets &amp; chunks</text>
+            <text x="444" y="450" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">find · delete_many(reset)</text>
+
+            <rect x="432" y="168" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="432" y="168" width="184" height="64" rx="6" fill="rgba(191,69,32,0.05)" stroke="rgba(191,69,32,0.50)" stroke-width="1" stroke-dasharray="4,4"/>
+            <text x="444" y="196" fill="#bf4520" font-family="Geist, sans-serif" font-size="12" font-weight="600">400 Error Guards</text>
+            <text x="444" y="214" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">not_found · file_id_err</text>
+          </g>
+
+          <!-- Step 6: LangChain Load & Split, Bulk Write & Early Return Defect -->
+          <g data-motion-item data-step="6" aria-label="Step 6: ProcessController loads and splits text, chunks.bulk_write inserts batch=100, and return inside loop exits after 1st asset">
+            <rect x="184" y="288" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="184" y="288" width="184" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+            <text x="196" y="316" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">ProcessController</text>
+            <text x="196" y="334" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">TextLoader / PyMuPDF</text>
+
+            <rect x="432" y="288" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="432" y="288" width="184" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+            <text x="444" y="316" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">Text Splitter</text>
+            <text x="444" y="334" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">RecursiveSplitter(len)</text>
+
+            <rect x="680" y="404" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="680" y="404" width="184" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+            <text x="692" y="432" fill="#111111" font-family="Geist, sans-serif" font-size="12" font-weight="600">chunks.bulk_write</text>
+            <text x="692" y="450" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">InsertOne · batch=100</text>
+
+            <rect x="680" y="56" width="184" height="64" rx="6" fill="#f5f5f5"/>
+            <rect x="680" y="56" width="184" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+            <text x="692" y="84" fill="#bf4520" font-family="Geist, sans-serif" font-size="12" font-weight="600">200 (Loop Defect)</text>
+            <text x="692" y="102" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">returns after 1st asset</text>
+          </g>
+
+          <!-- Decorative motion -->
+          <path data-motion-item data-step="6" data-motion-decorative aria-hidden="true" focusable="false" pathLength="1" class="draw-path" d="M 368 320 H 432"/>
+
+          <!-- Bottom Legend Strip -->
+          <line x1="80" y1="508" x2="880" y2="508" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+          <rect x="80" y="528" width="16" height="12" rx="3" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <text x="104" y="538" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Focal / Defect Node</text>
+
+          <rect x="248" y="528" width="16" height="12" rx="3" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <text x="272" y="538" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">LangChain Step</text>
+
+          <line x1="404" y1="534" x2="436" y2="534" stroke="#bf4520" stroke-width="1.2"/>
+          <text x="444" y="538" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">Early Return Defect</text>
+
+          <line x1="596" y1="534" x2="628" y2="534" stroke="#2e5aa8" stroke-width="1.5"/>
+          <text x="636" y="538" fill="#4f5d75" font-family="Geist Mono, monospace" font-size="9">MongoDB Bulk Write</text>
+        </svg>
+      </div>
+
+      <div data-motion-controls role="group" aria-label="Diagram playback controls">
+        <button type="button" data-motion-action="prev">Previous</button>
+        <button type="button" data-motion-action="play" aria-pressed="false">Play</button>
+        <button type="button" data-motion-action="pause" aria-pressed="true">Pause</button>
+        <button type="button" data-motion-action="next">Next</button>
+        <button type="button" data-motion-action="replay">Replay</button>
+        <span class="keyboard-help">←/→ step · Space play/pause · R replay · Home/End jump</span>
+        <span data-motion-status-visible aria-hidden="true">Step <span data-motion-step-label>6</span> of 6</span>
+      </div>
+      <p class="sr-only" data-motion-status role="status" aria-live="polite" aria-atomic="true"></p>
+      <noscript><p>Animation controls require JavaScript. The complete final diagram is shown above.</p></noscript>
+    </section>
+
+    <!-- =====================================================================
+         EDITORIAL SUMMARY CARDS
+         ===================================================================== -->
+    <section class="summary-section" aria-label="Architecture Reference Summary">
+      <p class="eyebrow">Reference Inventory · Verified from src/ &amp; docker/</p>
+      <h2>Endpoints, Controllers, Collections &amp; Observed Defects</h2>
+
+      <div class="cards-grid">
+        <article class="card">
+          <h3>Endpoints &amp; Handlers</h3>
+          <ul>
+            <li><code>GET /api/v1/</code> → <code>base.welcome()</code> returns <code>{app_name, app_version}</code> from <code>Settings</code>.</li>
+            <li><code>POST /api/v1/data/upload/{project_id}</code> → <code>data.upload_data()</code> validates file type/size, writes 512KB chunks via <code>aiofiles</code>, inserts into <code>assets</code>, returns <code>{signal, file_id}</code>.</li>
+            <li><code>POST /api/v1/data/process/{project_id}</code> → <code>data.process_endpoint(ProcessRequest)</code> loads <code>.txt</code>/<code>.pdf</code>, splits text, bulk-writes <code>chunks</code> (<code>batch_size=100</code>).</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <h3>Controllers &amp; LangChain</h3>
+          <ul>
+            <li><code>BaseController</code>: resolves <code>src/assets/files</code> and builds <code>&lt;8 alnum&gt;_&lt;project_id&gt;_&lt;filename&gt;</code>.</li>
+            <li><code>ProjectController</code>: ensures <code>assets/files/{project_id}</code> directory exists.</li>
+            <li><code>DataController</code>: enforces <code>FILE_ALLOWED_TYPES</code> (<code>text/plain</code>, <code>application/pdf</code>) and <code>FILE_MAX_SIZE_MB=10</code>.</li>
+            <li><code>ProcessController</code>: selects <code>TextLoader</code> (UTF-8) or <code>PyMuPDFLoader</code>; chunks via <code>RecursiveCharacterTextSplitter(..., length_function=len)</code>.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <h3>MongoDB Collections &amp; Indexes</h3>
+          <ul>
+            <li><code>projects</code> (<code>Project</code>): unique <code>project_id_index_1</code>.</li>
+            <li><code>assets</code> (<code>Asset</code>): <code>asset_project_id_index_1</code> + unique <code>asset_project_id_name_index_1</code>.</li>
+            <li><code>chunks</code> (<code>DataChunk</code>): <code>chunk_project_id_index_1</code> (<code>chunk_order &gt; 0</code>).</li>
+            <li>Infra: <code>mongo:8.3.17</code> on <code>27007:27017</code>; URI <code>mongodb://&lt;user&gt;:&lt;pass&gt;@localhost:27007/?authSource=admin</code> (credentials redacted).</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="cards-grid-wide">
+        <article class="card card-defect">
+          <span class="tag-accent">Observed Code Defects</span>
+          <h3>Verified Bugs &amp; Edge Cases</h3>
+          <ul>
+            <li><strong>Early return in loop</strong> (<code>routes/data.py::process_endpoint</code>): <code>return JSONResponse(200, ...)</code> sits inside <code>for asset_id, file_id in project_files_ids.items()</code>, exiting after the first asset when processing all project files.</li>
+            <li><strong>Orphan file risk</strong> (<code>routes/data.py::upload_data</code>): <code>aiofiles</code> writes to disk before <code>AssetDataModel.create_asset</code>; a DB failure leaves an untracked file on disk.</li>
+            <li><strong>Doubled filename</strong> (<code>DataController.generate_unique_filepath</code>): prefixes <code>original_filename</code> in <code>generate_random_string</code> and appends <code>cleaned_filename</code> again.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <h3>Schema &amp; Config Notes</h3>
+          <ul>
+            <li><code>ProcessRequest</code> accepts <code>signal</code> and <code>process_type</code>, but neither is read in <code>process_endpoint</code>.</li>
+            <li><code>ProcessController.get_file_loader</code> raises <code>FileNotFoundError</code>/<code>ValueError</code> rather than returning <code>None</code>, making the <code>file_content is None</code> guard unreachable unless <code>lazy_load()</code> returns <code>None</code>.</li>
+            <li><code>config.py</code> defaults (<code>mini-rag</code>, <code>1.0.0</code>) are overridden by <code>.env</code> (<code>mini-RAG</code>, <code>0.1</code>).</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <script data-diagram-controls>
+    (() => {
+      const params = new URLSearchParams(location.search);
+      const staticOverride = params.get('motion') === 'static' || document.documentElement.dataset.motion === 'static';
+      const requestedStep = params.get('step');
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+      document.fonts.ready.then(() => { document.documentElement.dataset.fontsReady = 'true'; });
+
+      document.querySelectorAll('[data-motion-root]').forEach((root) => {
+        const count = Number(root.dataset.stepCount);
+        const hold = parseFloat(getComputedStyle(root).getPropertyValue('--motion-hold')) || 720;
+        const parsedStep = requestedStep !== null && /^\d+$/.test(requestedStep) ? Number(requestedStep) : null;
+        const exactStep = params.get('motion') === 'step' && Number.isSafeInteger(parsedStep) && parsedStep >= 0 && parsedStep <= count ? parsedStep : null;
+        const items = [...root.querySelectorAll('[data-motion-item]')];
+        const labels = Array.from({ length: count + 1 }, (_, index) => index === 0
+          ? 'Ready'
+          : items.filter((item) => !item.hasAttribute('data-motion-decorative') && Number(item.dataset.step) === index)
+              .map((item) => item.getAttribute('aria-label')).join('; '));
+        const controls = root.querySelector('[data-motion-controls]');
+        const status = root.querySelector('[data-motion-status]');
+        const visibleStep = root.querySelector('[data-motion-step-label]');
+        let step = count;
+        let timer = 0;
+        let playing = false;
+        let stepBeforeReduce = 0;
+        let resumeAfterReduce = root.dataset.motionMode === 'reveal';
+
+        const buttons = (action) => controls.querySelector(`[data-motion-action="${action}"]`);
+        const clearClock = () => { window.clearTimeout(timer); timer = 0; };
+        const announce = () => { status.textContent = `Step ${step} of ${count}: ${labels[step] || 'Complete'}`; };
+        const setControlsAvailable = (available) => {
+          controls.hidden = !available;
+          controls.setAttribute('aria-hidden', String(!available));
+          controls.dataset.playbackDisabled = String(!available);
+          controls.querySelectorAll('button').forEach((control) => { control.disabled = !available; });
+        };
+
+        function render(next, userInitiated = false) {
+          step = Math.max(0, Math.min(count, next));
+          root.dataset.stepCurrent = String(step);
+          root.dataset.frame = step === count ? 'end' : step === 0 ? 'start' : 'step';
+          items.forEach((item) => {
+            const itemStep = Number(item.dataset.step);
+            item.classList.toggle('is-visible', itemStep <= step);
+            item.classList.toggle('is-current', itemStep === step);
+          });
+          if (visibleStep) visibleStep.textContent = String(step);
+          const unavailable = controls.dataset.playbackDisabled === 'true';
+          buttons('prev').disabled = unavailable || step === 0;
+          buttons('next').disabled = unavailable || step === count;
+          if (userInitiated) announce();
+        }
+
+        function pause(userInitiated = false) {
+          clearClock();
+          playing = false;
+          root.classList.remove('is-playing');
+          buttons('play').setAttribute('aria-pressed', 'false');
+          buttons('pause').setAttribute('aria-pressed', 'true');
+          if (userInitiated) status.textContent = `Paused at step ${step} of ${count}`;
+        }
+
+        function finish() {
+          pause(false);
+          root.dataset.frame = 'end';
+          status.textContent = `Complete · step ${count} of ${count}`;
+        }
+
+        function tick() {
+          if (!playing) return;
+          if (step >= count) { finish(); return; }
+          render(step + 1, false);
+          if (step >= count) { finish(); return; }
+          timer = window.setTimeout(tick, hold);
+        }
+
+        function play(fromStart = false, userInitiated = false) {
+          clearClock();
+          if (fromStart || step >= count) render(0, userInitiated);
+          playing = true;
+          root.classList.add('is-playing');
+          buttons('play').setAttribute('aria-pressed', 'true');
+          buttons('pause').setAttribute('aria-pressed', 'false');
+          timer = window.setTimeout(tick, hold);
+        }
+
+        controls.addEventListener('click', (event) => {
+          const button = event.target.closest('[data-motion-action]');
+          if (!button) return;
+          const action = button.dataset.motionAction;
+          if (action === 'play') play(false, true);
+          if (action === 'pause') pause(true);
+          if (action === 'replay') play(true, true);
+          if (action === 'prev') { pause(false); render(step - 1, true); }
+          if (action === 'next') { pause(false); render(step + 1, true); }
+        });
+
+        root.addEventListener('keydown', (event) => {
+          if (event.target.matches('input, textarea, select, a[href]')) return;
+          const keys = { ArrowLeft: step - 1, ArrowRight: step + 1, Home: 0, End: count };
+          if (event.code === 'Space' && !event.target.closest('button')) {
+            event.preventDefault();
+            playing ? pause(true) : play(false, true);
+            return;
+          }
+          if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'r') {
+            event.preventDefault();
+            play(true, true);
+            return;
+          }
+          if (!(event.key in keys)) return;
+          event.preventDefault();
+          pause(false);
+          render(keys[event.key], true);
+        });
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden' && playing) pause(false);
+        });
+        reduce.addEventListener('change', (event) => {
+          if (event.matches && root.dataset.motionState !== 'reduced') {
+            stepBeforeReduce = step;
+            resumeAfterReduce = playing;
+          }
+          pause(false);
+          if (event.matches) {
+            setControlsAvailable(false);
+            render(count, false);
+            root.dataset.frame = 'static';
+            root.dataset.motionState = 'reduced';
+            status.textContent = 'Reduced motion · complete static frame · playback controls unavailable';
+          } else if (staticOverride || root.dataset.motionMode === 'none') {
+            setControlsAvailable(false);
+            render(count, false);
+            root.dataset.frame = 'static';
+            root.dataset.motionState = 'static';
+            status.textContent = 'Static frame · complete diagram · playback controls unavailable';
+          } else {
+            delete root.dataset.motionState;
+            if (exactStep !== null) {
+              setControlsAvailable(false);
+              render(exactStep, false);
+              root.dataset.frame = 'step';
+              root.dataset.motionState = 'test';
+              status.textContent = `Test frame · step ${step} of ${count} · playback controls unavailable`;
+            } else {
+              setControlsAvailable(true);
+              render(stepBeforeReduce, false);
+              status.textContent = `Ready · step ${step} of ${count}`;
+              if (resumeAfterReduce && root.dataset.motionMode === 'reveal') {
+                play(false, false);
+              }
+            }
+            resumeAfterReduce = false;
+          }
+        });
+
+        if (staticOverride) {
+          document.documentElement.dataset.motion = 'static';
+          pause(false);
+          setControlsAvailable(false);
+          render(count, false);
+          root.dataset.frame = 'static';
+          root.dataset.motionState = 'static';
+          status.textContent = 'Static frame · complete diagram · playback controls unavailable';
+        } else if (reduce.matches || root.dataset.motionMode === 'none') {
+          pause(false);
+          setControlsAvailable(false);
+          render(count, false);
+          root.dataset.frame = 'static';
+          root.dataset.motionState = reduce.matches ? 'reduced' : 'static';
+          status.textContent = reduce.matches
+            ? 'Reduced motion · complete static frame · playback controls unavailable'
+            : 'Static frame · complete diagram · playback controls unavailable';
+        } else if (exactStep !== null) {
+          document.documentElement.dataset.motion = 'step';
+          pause(false);
+          setControlsAvailable(false);
+          render(exactStep, false);
+          root.dataset.frame = 'step';
+          root.dataset.motionState = 'test';
+          status.textContent = `Test frame · step ${step} of ${count} · playback controls unavailable`;
+        } else if (root.dataset.motionMode === 'reveal') {
+          setControlsAvailable(true);
+          render(0, false);
+          play(false, false);
+        } else {
+          pause(false);
+          setControlsAvailable(true);
+          render(0, false);
+          status.textContent = `Ready · step 0 of ${count}`;
+        }
+        root.classList.add('motion-ready');
+      });
+    })();
+  </script>
+</body>
+</html>
