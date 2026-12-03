@@ -5,7 +5,7 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, UploadFile, status, Request
 from fastapi.responses import JSONResponse
 from routes.schemes.data import ProcessRequest
-from controllers import DataController, ProjectController, ProcessController
+from controllers import DataController, ProcessController
 from helpers.config import get_settings, Settings
 from models import ResponseSignal
 from models import ProjectDataModel
@@ -15,6 +15,16 @@ from models import DataChunk, Asset
 from models import AssetTypeEnum
 
 logger = logging.getLogger("uvicorn.error")
+
+
+def _remove_upload_file(file_path: str) -> None:
+    try:
+        os.remove(file_path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        logger.exception("Could not remove incomplete upload: %s", file_path)
+
 
 # Upload API, mounted at /api/v1/data/*
 data_router = APIRouter(
@@ -55,7 +65,11 @@ async def upload_data(
             content={"signal": "Uploaded file has no filename"},
         )
 
-    project_dir_path = ProjectController().get_project_path(project_id=project_id)
+    if project.id is None:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"signal": "Project ID is required"},
+        )
 
     # 2. Build the unique save path (also creates the project folder if needed)
     generated_filename = data_controller.generate_unique_filepath(
@@ -72,32 +86,34 @@ async def upload_data(
         async with aiofiles.open(file_path, "wb") as f:
             while chunk := await file.read(app_settings.FILE_DEFAULT_CHUNK_SIZE):
                 await f.write(chunk)
-    except Exception as e:
-        logger.error(f"Error occurred while saving the file: {e}")
+    except Exception:
+        logger.exception("Error occurred while saving the uploaded file")
+        _remove_upload_file(file_path)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"signal": ResponseSignal.FILE_GENERATION_ERROR.value},
         )
 
     # 4. Save the file metadata to the database
-    if project.id is None:
-        return JSONResponse(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            content={"signal": "Project ID is required"},
+    try:
+        asset_model = await AssetDataModel.create_instance(
+            dp_client=request.app.state.dp_client
         )
-
-    asset_model = await AssetDataModel.create_instance(
-        dp_client=request.app.state.dp_client
-    )
-    asset_resource = Asset(
-        _id=ObjectId(),
-        asset_project_id=project.id,
-        asset_type=AssetTypeEnum.FILE.value,
-        asset_name=file_id,
-        asset_size=os.path.getsize(file_path),
-    )
-
-    await asset_model.create_asset(asset=asset_resource)
+        asset_resource = Asset(
+            _id=ObjectId(),
+            asset_project_id=project.id,
+            asset_type=AssetTypeEnum.FILE.value,
+            asset_name=file_id,
+            asset_size=os.path.getsize(file_path),
+        )
+        await asset_model.create_asset(asset=asset_resource)
+    except Exception:
+        logger.exception("Error occurred while saving uploaded file metadata")
+        _remove_upload_file(file_path)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"signal": ResponseSignal.FILE_FAILURE_SUCCESS.value},
+        )
 
     return JSONResponse(
         status_code=status.HTTP_200_OK,
@@ -246,11 +262,12 @@ async def process_endpoint(
 
         no_records += await chunk_model.insert_many_chunk(chunks=file_chunks_records)
         no_files += 1
-        return JSONResponse(
-            content={
-                "signal": ResponseSignal.PROCESSING_SUCCESS.value,
-                "inserted_chunk": no_records,
-                "processed_files": no_files,
-                "deleted_chunks": deleted_chunks,
-            }
-        )
+
+    return JSONResponse(
+        content={
+            "signal": ResponseSignal.PROCESSING_SUCCESS.value,
+            "inserted_chunk": no_records,
+            "processed_files": no_files,
+            "deleted_chunks": deleted_chunks,
+        }
+    )

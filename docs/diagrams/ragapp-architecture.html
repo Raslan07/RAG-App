@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RagApp Architecture</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ── Tokens ─────────────────────────────────────────────────── */
+    :root {
+      --color-paper:       #f5f5f5;
+      --color-paper-2:     #ececec;
+      --color-ink:         #2d3142;
+      --color-muted:       #4f5d75;
+      --color-soft:        #5a6580;
+      --color-rule:        rgba(45,49,66,0.12);
+      --color-rule-solid:  rgba(79,93,117,0.25);
+      --color-accent:      #bf4520;
+      --color-accent-tint: rgba(191,69,32,0.08);
+      --color-link:        #2e5aa8;
+      --font-sans:   'Geist', system-ui, -apple-system, sans-serif;
+      --font-serif:  'Instrument Serif', 'Georgia', 'Times New Roman', serif;
+      --font-mono:   'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      min-height: 100vh;
+      padding: 3rem 2rem;
+      color: var(--color-ink);
+    }
+
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    /* ── Header ─────────────────────────────────────────────────── */
+    .header { margin-bottom: 2.5rem; }
+
+    .header-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.75rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.75rem, 3vw + 1rem, 2.5rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      color: var(--color-ink);
+      margin-bottom: 0.5rem;
+    }
+
+    .subtitle {
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      line-height: 1.55;
+      color: var(--color-muted);
+      max-width: 64ch;
+    }
+
+    /* ── Diagram container ────────────────────────────────────────── */
+    .diagram-container {
+      background: transparent;
+      border: none;
+      padding: 0;
+      overflow-x: auto;
+    }
+
+    svg { width: 100%; min-width: 1140px; display: block; }
+    .zoom-radio { position: absolute; opacity: 0; pointer-events: none; }
+    .zoom-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+    .zoom-bar .zoom-label { font-family: var(--font-mono); font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--color-muted); margin-right: 4px; }
+    .zoom-bar label { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 36px; padding: 0 10px; border: 1px solid var(--color-rule-solid); border-radius: 4px; background: #ffffff; color: var(--color-ink); font-family: var(--font-mono); font-size: 0.75rem; cursor: pointer; user-select: none; }
+    #zoom-75:checked ~ .zoom-bar label[for="zoom-75"],
+    #zoom-100:checked ~ .zoom-bar label[for="zoom-100"],
+    #zoom-125:checked ~ .zoom-bar label[for="zoom-125"],
+    #zoom-150:checked ~ .zoom-bar label[for="zoom-150"],
+    #zoom-200:checked ~ .zoom-bar label[for="zoom-200"] { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
+    #zoom-75:checked ~ .diagram-container svg { width: 75%; min-width: 855px; }
+    #zoom-100:checked ~ .diagram-container svg { width: 100%; min-width: 1140px; }
+    #zoom-125:checked ~ .diagram-container svg { width: 125%; min-width: 1425px; }
+    #zoom-150:checked ~ .diagram-container svg { width: 150%; min-width: 1710px; }
+    #zoom-200:checked ~ .diagram-container svg { width: 200%; min-width: 2280px; }
+    @media print {
+      .zoom-bar { display: none; }
+      .diagram-container { overflow-x: visible; }
+      svg { width: 100% !important; min-width: 0 !important; }
+    }
+
+    /* ── Info cards ───────────────────────────────────────────────── */
+    .cards {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr 0.85fr;
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+    @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } }
+
+    .card {
+      background: #ffffff;
+      border-radius: 6px;
+      border: 1px solid var(--color-rule);
+      padding: 1.25rem;
+    }
+
+    .card .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.56rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.875rem;
+      padding-bottom: 0.875rem;
+      border-bottom: 1px solid rgba(45,49,66,0.08);
+    }
+
+    .card-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .card-dot.ink    { background: var(--color-ink); }
+    .card-dot.muted  { background: var(--color-muted); }
+    .card-dot.coral  { background: var(--color-accent); }
+
+    .card h3 {
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--color-ink);
+      letter-spacing: -0.005em;
+    }
+
+    .card ul {
+      list-style: none;
+      color: var(--color-muted);
+      font-size: 0.8125rem;
+      line-height: 1.55;
+    }
+
+    .card li {
+      margin-bottom: 0.35rem;
+      padding-left: 0.875rem;
+      position: relative;
+    }
+
+    .card li::before {
+      content: '—';
+      position: absolute;
+      left: 0;
+      color: rgba(45,49,66,0.25);
+      font-size: 0.75rem;
+    }
+
+    .card code {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--color-ink);
+    }
+
+    /* ── Footer ─────────────────────────────────────────────────── */
+    .footer {
+      margin-top: 2rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid rgba(45,49,66,0.10);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      color: var(--color-soft);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <div class="header">
+      <p class="header-eyebrow">Architecture · D1 · Faithful</p>
+      <h1>RagApp · System Architecture</h1>
+      <p class="subtitle">Zoned map of the FastAPI ingestion service from HTTP caller through domain controllers, LangChain loaders/splitters, Motor data models, and local + MongoDB storage.</p>
+    </div>
+
+    <!-- Zoom Controls (CSS-only) -->
+    <input type="radio" name="diag-zoom" id="zoom-75" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-100" class="zoom-radio" checked>
+    <input type="radio" name="diag-zoom" id="zoom-125" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-150" class="zoom-radio">
+    <input type="radio" name="diag-zoom" id="zoom-200" class="zoom-radio">
+    <div class="zoom-bar" role="group" aria-label="Diagram zoom controls">
+      <span class="zoom-label">Zoom</span>
+      <label for="zoom-75" title="Zoom out to 75%">− 75%</label>
+      <label for="zoom-100" title="Reset zoom to 100%">100%</label>
+      <label for="zoom-125" title="Zoom in to 125%">125%</label>
+      <label for="zoom-150" title="Zoom in to 150%">150%</label>
+      <label for="zoom-200" title="Zoom in to 200%">200% +</label>
+    </div>
+
+    <!-- Main Diagram -->
+    <div class="diagram-container">
+      <svg viewBox="0 0 1140 940" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ragapp-arch-title ragapp-arch-desc">
+        <title id="ragapp-arch-title">RagApp System Architecture</title>
+        <desc id="ragapp-arch-desc">Layered architecture diagram showing the HTTP caller, FastAPI routers, domain controllers, LangChain document processing, Motor data models with Pydantic schemes, settings config spine, and local file store plus MongoDB mini-rag storage.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+        </defs>
+
+        <!-- Background -->
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- =================================================================
+             1. ZONES (painted first, z-order behind arrows and nodes)
+             ================================================================= -->
+
+        <!-- Zone: Config Spine (left column) -->
+        <rect x="20" y="132" width="216" height="584" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.12)" stroke-width="0.8" stroke-dasharray="4,4"/>
+        <rect x="32" y="136" width="112" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="88" y="145" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">CONFIG SPINE</text>
+
+        <!-- Zone 1: Client -->
+        <rect x="276" y="20" width="788" height="92" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="288" y="24" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="318" y="33" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">CLIENT</text>
+
+        <!-- Zone 2: API -->
+        <rect x="276" y="132" width="788" height="108" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="288" y="136" width="116" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="346" y="145" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">API · SRC/MAIN.PY</text>
+
+        <!-- Zone 3: Domain -->
+        <rect x="276" y="260" width="788" height="164" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="288" y="264" width="164" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="370" y="273" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">DOMAIN · SRC/CONTROLLERS</text>
+
+        <!-- Zone 4: Processing -->
+        <rect x="276" y="444" width="788" height="88" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="288" y="448" width="152" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="364" y="457" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">PROCESSING · LANGCHAIN</text>
+
+        <!-- Zone 5: Data Access -->
+        <rect x="276" y="556" width="788" height="160" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="288" y="560" width="164" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="370" y="569" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">DATA ACCESS · SRC/MODELS</text>
+
+        <!-- Zone 6: Storage -->
+        <rect x="276" y="740" width="788" height="100" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="288" y="744" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="326" y="753" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">STORAGE</text>
+
+        <!-- =================================================================
+             2. CONNECTORS (drawn before nodes, orthogonal r=8)
+             ================================================================= -->
+
+        <!-- Client (cx=636, bottom=100) -> base_router (cx=636, top=164) [neutral] -->
+        <path d="M 636,100 V 164" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Client (cx=724, bottom=100) -> data_router (cx=940, top=164) [ACCENT request path] -->
+        <path d="M 724,100 V 116 Q 724,124 732,124 H 932 Q 940,124 940,132 V 164" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- FastAPI app (right=500, cy=194) -> base_router (left=536, cy=194) [neutral] -->
+        <line x1="500" y1="194" x2="536" y2="194" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- FastAPI app (cx=440, bottom=224) -> data_router (bottom=224) -->
+        <path d="M 440,224 V 230 Q 440,236 446,236 H 872 Q 880,236 880,228 V 224" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- FastAPI app (cx=340, bottom=224) -> MongoDB (cx=906, bottom=824) via left corridor x=252 & bottom y=852 -->
+        <path d="M 340,224 V 244 Q 340,252 332,252 H 260 Q 252,252 252,260 V 844 Q 252,852 260,852 H 898 Q 906,852 906,844 V 824" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- Config spine: Settings (right=228) -> FastAPI app (x=284, cy=194) -->
+        <path d="M 228,194 H 284" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <!-- Config spine: Settings (right=228, y=384) -> BaseController (left=292, cy=384) -->
+        <path d="M 228,384 H 292" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <!-- Config spine: Settings (right=228, y=676) -> BaseDataModel (left=292, cy=676) -->
+        <path d="M 228,676 H 292" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- Domain inheritance: DataController, ProjectController, ProcessController -> BaseController -->
+        <line x1="404" y1="332" x2="404" y2="356" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <path d="M 668,332 V 368 Q 668,376 660,376 H 516" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <path d="M 940,332 V 388 Q 940,396 932,396 H 516" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- Project path dependencies: DataController -> ProjectController, ProcessController -> ProjectController -->
+        <line x1="556" y1="304" x2="516" y2="304" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <path d="M 828,292 H 808 Q 800,292 800,284 V 272 Q 800,264 792,264 H 412 Q 404,264 404,272 V 276" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- Request path: data_router -> Controllers (ACCENT) -->
+        <path d="M 900,224 V 240 Q 900,248 892,248 H 676 Q 668,248 668,256 V 276" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <line x1="940" y1="224" x2="940" y2="276" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- ProcessController (x=916, bottom=332) -> LangChain (cx=780, top=468) -->
+        <path d="M 916,332 V 428 Q 916,436 908,436 H 788 Q 780,436 780,444 V 468" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Request path: data_router (right=1052) -> right corridor (outside x=1064) -> Data Access models (ACCENT) -->
+        <path d="M 1052,184 H 1068 Q 1076,184 1076,192 V 592 Q 1076,600 1068,600 H 1052" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <path d="M 1052,200 H 1080 Q 1088,200 1088,208 V 532 Q 1088,540 1080,540 H 700 Q 692,540 692,548 V 572" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <path d="M 1052,216 H 1092 Q 1100,216 1100,224 V 544 Q 1100,552 1092,552 H 424 Q 416,552 416,560 V 572" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- Data Access inheritance: ProjectDataModel, AssetDataModel, ChunkModel -> BaseDataModel -->
+        <line x1="404" y1="628" x2="404" y2="648" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <path d="M 668,628 V 634 Q 668,642 660,642 H 436 Q 428,642 428,648" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <path d="M 940,628 V 710 Q 940,718 932,718 H 412 Q 404,718 404,710 V 704" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- Models -> db_schemes (x=692, top=656) -->
+        <path d="M 692,628 V 656" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Request path: DataController (x=640, bottom=332) -> File store (left=292, y=794) via x=264 -->
+        <path d="M 640,332 V 424 Q 640,432 632,432 H 272 Q 264,432 264,440 V 786 Q 264,794 272,794 H 292" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- ProcessController (right=1052, y=304) -> File store (top=764) via x=1112 & y=728 -->
+        <path d="M 1052,304 H 1104 Q 1112,304 1112,312 V 720 Q 1112,728 1104,728 H 440 Q 432,728 432,736 V 764" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Request path: Models -> MongoDB · mini-rag [ACCENT] -->
+        <!-- ProjectDataModel (right=516, y=600) -> x=536 -> y=732 -> MongoDB (x=788, top=764) -->
+        <path d="M 516,600 H 528 Q 536,600 536,608 V 724 Q 536,732 544,732 H 780 Q 788,732 788,740 V 764" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <!-- AssetDataModel (x=716, bottom=628) -> y=648 -> x=896 -> MongoDB (x=896, top=764) -->
+        <path d="M 716,628 V 640 Q 716,648 724,648 H 888 Q 896,648 896,656 V 764" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <!-- ChunkModel (x=964, bottom=628) -> MongoDB (x=964, top=764) -->
+        <line x1="964" y1="628" x2="964" y2="764" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- =================================================================
+             3. ARROW LABELS (opaque #f5f5f5 masks, >=6px gap from stroke)
+             ================================================================= -->
+
+        <!-- POST /upload, /process -->
+        <rect x="768" y="104" width="128" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="832" y="113" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">POST /UPLOAD, /PROCESS</text>
+
+        <!-- GET / -->
+        <rect x="576" y="128" width="52" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="602" y="137" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">GET /</text>
+
+        <!-- MOUNTS -->
+        <rect x="644" y="230" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="672" y="239" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">MOUNTS</text>
+
+        <!-- SETTINGS -->
+        <rect x="228" y="174" width="52" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="254" y="183" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">SETTINGS</text>
+
+        <!-- PROJECT PATH -->
+        <rect x="580" y="246" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="622" y="255" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">PROJECT PATH</text>
+
+        <!-- INHERITS (domain) -->
+        <rect x="708" y="378" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="738" y="387" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">INHERITS</text>
+
+        <!-- LOAD & SPLIT -->
+        <rect x="788" y="420" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="828" y="429" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">LOAD &amp; SPLIT</text>
+
+        <!-- INHERITS (models) -->
+        <rect x="788" y="698" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="818" y="707" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">INHERITS</text>
+
+        <!-- MOTOR CRUD -->
+        <rect x="596" y="712" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="634" y="721" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">MOTOR CRUD</text>
+
+        <!-- AIOFILES WRITE -->
+        <rect x="284" y="414" width="92" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="330" y="423" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">AIOFILES WRITE</text>
+
+        <!-- =================================================================
+             4. COMPONENT NODES (opaque #f5f5f5 mask + styled rect)
+             ================================================================= -->
+
+        <!-- ── Config Spine: Settings ── -->
+        <rect x="36" y="172" width="192" height="528" rx="6" fill="#f5f5f5"/>
+        <rect x="36" y="172" width="192" height="528" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="44" y="180" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="60" y="189" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">CONF</text>
+        <text x="132" y="216" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">Settings</text>
+        <text x="132" y="234" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">src/helpers/config.py</text>
+        <text x="132" y="252" fill="#5a6580" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">pydantic-settings · .env</text>
+        <line x1="52" y1="276" x2="212" y2="276" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="132" y="300" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">APP_NAME / APP_VERSION</text>
+        <text x="132" y="320" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">FILE_ALLOWED_TYPES</text>
+        <text x="132" y="340" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">FILE_MAX_SIZE_MB = 10</text>
+        <text x="132" y="360" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">CHUNK_SIZE = 512000</text>
+        <text x="132" y="380" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">MONGODB_URL</text>
+        <text x="132" y="400" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">MONGODB_DATABASE</text>
+
+        <!-- ── Zone 1: Client ── -->
+        <rect x="520" y="44" width="320" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="520" y="44" width="320" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="528" y="50" width="28" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="542" y="59" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
+        <text x="680" y="74" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">HTTP Caller</text>
+        <text x="680" y="90" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">src/assets/My Collection.postman_collection.json</text>
+
+        <!-- ── Zone 2: API ── -->
+        <!-- FastAPI app -->
+        <rect x="284" y="164" width="216" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="284" y="164" width="216" height="60" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="292" y="170" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="306" y="179" fill="#2d3142" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="392" y="196" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">FastAPI app</text>
+        <text x="392" y="212" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">src/main.py · lifespan + mounts</text>
+
+        <!-- base_router -->
+        <rect x="536" y="164" width="200" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="536" y="164" width="200" height="60" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="544" y="170" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="558" y="179" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">GET</text>
+        <text x="636" y="196" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">base_router</text>
+        <text x="636" y="212" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">routes/base.py · /api/v1/</text>
+
+        <!-- data_router (ACCENT focal entry on request path) -->
+        <rect x="828" y="164" width="224" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="828" y="164" width="224" height="60" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="836" y="170" width="32" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="852" y="179" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">POST</text>
+        <text x="940" y="196" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">data_router</text>
+        <text x="940" y="212" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">routes/data.py · /api/v1/data/*</text>
+
+        <!-- ── Zone 3: Domain ── -->
+        <!-- ProjectController -->
+        <rect x="292" y="276" width="224" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="292" y="276" width="224" height="56" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="300" y="282" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="316" y="291" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">CTRL</text>
+        <text x="404" y="306" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">ProjectController</text>
+        <text x="404" y="322" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">ProjectController.py · get_project_path</text>
+
+        <!-- DataController -->
+        <rect x="556" y="276" width="224" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="556" y="276" width="224" height="56" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="564" y="282" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="580" y="291" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">CTRL</text>
+        <text x="668" y="306" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">DataController</text>
+        <text x="668" y="322" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">DataController.py · validate, unique path</text>
+
+        <!-- ProcessController -->
+        <rect x="828" y="276" width="224" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="828" y="276" width="224" height="56" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="836" y="282" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="852" y="291" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">CTRL</text>
+        <text x="940" y="306" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">ProcessController</text>
+        <text x="940" y="322" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">ProcessController.py · loader, splitter</text>
+
+        <!-- BaseController -->
+        <rect x="292" y="356" width="224" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="292" y="356" width="224" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="300" y="362" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="316" y="371" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">BASE</text>
+        <text x="404" y="386" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">BaseController</text>
+        <text x="404" y="402" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">BaseController.py · base_dir, file_dir</text>
+
+        <!-- ── Zone 4: Processing ── -->
+        <rect x="596" y="468" width="368" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="596" y="468" width="368" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="604" y="474" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="620" y="483" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">LIB</text>
+        <text x="780" y="498" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">LangChain Loaders &amp; Splitter</text>
+        <text x="780" y="514" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">TextLoader / PyMuPDFLoader -> RecursiveCharacterTextSplitter</text>
+
+        <!-- ── Zone 5: Data Access ── -->
+        <!-- ProjectDataModel -->
+        <rect x="292" y="572" width="224" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="292" y="572" width="224" height="56" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="300" y="578" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="314" y="587" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">MDL</text>
+        <text x="404" y="602" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">ProjectDataModel</text>
+        <text x="404" y="618" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">ProjectDataModel.py · init_colllection()</text>
+
+        <!-- AssetDataModel -->
+        <rect x="556" y="572" width="224" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="556" y="572" width="224" height="56" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="564" y="578" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="578" y="587" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">MDL</text>
+        <text x="668" y="602" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">AssetDataModel</text>
+        <text x="668" y="618" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">AssetDataModel.py · create, get_asset</text>
+
+        <!-- ChunkModel -->
+        <rect x="828" y="572" width="224" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="828" y="572" width="224" height="56" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="836" y="578" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="850" y="587" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">MDL</text>
+        <text x="940" y="602" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">ChunkModel</text>
+        <text x="940" y="618" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">ChunkModel.py · insert_many_chunk</text>
+
+        <!-- BaseDataModel -->
+        <rect x="292" y="648" width="224" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="292" y="648" width="224" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="300" y="654" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="316" y="663" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">BASE</text>
+        <text x="404" y="678" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">BaseDataModel</text>
+        <text x="404" y="694" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">BaseDataModel.py · dp_client, settings</text>
+
+        <!-- db_schemes (sibling) -->
+        <rect x="556" y="656" width="224" height="52" rx="6" fill="#f5f5f5"/>
+        <rect x="556" y="656" width="224" height="52" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="564" y="662" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="580" y="671" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">SCHM</text>
+        <text x="668" y="684" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">db_schemes</text>
+        <text x="668" y="700" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">Project, Asset, DataChunk</text>
+
+        <!-- ── Zone 6: Storage ── -->
+        <!-- File store -->
+        <rect x="292" y="764" width="248" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="292" y="764" width="248" height="60" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="300" y="770" width="24" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="312" y="779" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">FS</text>
+        <text x="416" y="796" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">File store</text>
+        <text x="416" y="812" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">src/assets/files/&lt;project_id&gt;/&lt;stem&gt;</text>
+
+        <!-- MongoDB · mini-rag (ACCENT sink on request path) -->
+        <rect x="760" y="764" width="292" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="760" y="764" width="292" height="60" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="768" y="770" width="24" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="780" y="779" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+        <text x="906" y="796" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, -apple-system, sans-serif" text-anchor="middle">MongoDB · mini-rag</text>
+        <text x="906" y="812" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" text-anchor="middle">projects, assets, chunks (Motor)</text>
+
+        <!-- =================================================================
+             5. ANNOTATION CALLOUT (Docker Compose · margin)
+             ================================================================= -->
+        <text x="736" y="800" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Georgia', 'Times New Roman', serif" text-anchor="end">mongo:8.3.17 · 27007 -&gt; 27017</text>
+        <path d="M 744,796 Q 752,796 760,796" fill="none" stroke="rgba(45,49,66,0.40)" stroke-width="1" stroke-dasharray="4,3"/>
+        <circle cx="760" cy="796" r="2" fill="#2d3142"/>
+
+        <!-- =================================================================
+             6. LEGEND (horizontal strip at bottom, outside all zones)
+             ================================================================= -->
+        <line x1="20" y1="864" x2="1100" y2="864" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="20" y="884" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <line x1="112" y1="881" x2="140" y2="881" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="148" y="885" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, -apple-system, sans-serif">Request path (upload / process)</text>
+
+        <line x1="364" y1="881" x2="392" y2="881" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="400" y="885" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, -apple-system, sans-serif">Internal call / storage I/O</text>
+
+        <line x1="592" y1="881" x2="620" y2="881" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <text x="628" y="885" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, -apple-system, sans-serif">Inheritance / config / lifespan</text>
+
+        <rect x="828" y="876" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="848" y="885" fill="#4f5d75" font-size="9" font-family="'Geist', system-ui, -apple-system, sans-serif">Focal request-path endpoint &amp; store</text>
+      </svg>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="cards">
+      <div class="card">
+        <p class="eyebrow">RUNTIME &amp; DEPENDENCIES</p>
+        <div class="card-header">
+          <span class="card-dot coral"></span>
+          <h3>Pinned Stack (pyproject.toml + uv.lock)</h3>
+        </div>
+        <ul>
+          <li><code>fastapi 0.163.1</code> · <code>uvicorn 0.54.0</code> · <code>python-multipart 0.0.34</code></li>
+          <li><code>motor 3.7.1</code> · <code>pymongo 4.20.1</code> · <code>pydantic 2.14.3</code> · <code>pydantic-settings 2.12.0</code></li>
+          <li><code>langchain 1.5.2</code> · <code>langchain-community 0.4.2</code> · <code>langchain-text-splitters 1.1.3</code> · <code>pymupdf 1.26.7</code></li>
+          <li><code>aiofiles 25.1.0</code> · <code>python-dotenv 1.2.4</code></li>
+          <li><code>opentelemetry-api/sdk 1.45.2</code> &amp; <code>semantic-conventions 0.66b2</code> (installed, unused in <code>src/</code>)</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <p class="eyebrow">CODE EVIDENCE &amp; DISCREPANCIES</p>
+        <div class="card-header">
+          <span class="card-dot ink"></span>
+          <h3>Verified Against Working Tree</h3>
+        </div>
+        <ul>
+          <li><code>src/main.py</code> mounts <code>base_router</code> and <code>data_router</code> at import time (lines 27–28)</li>
+          <li><code>pyproject.toml</code> declares <code>name="ragapp"</code>, <code>version="0.1.0"</code>; <code>Settings</code> defaults to <code>mini-rag 1.0.0</code></li>
+          <li><code>init_colllection()</code> (three l's) creates indexes lazily when collection is absent</li>
+          <li><code>docker/docker-compose.yml</code> runs <code>mongo:8.3.17</code> on <code>27007 -&gt; 27017</code>; no app Dockerfile</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <p class="eyebrow">FIXED IN D8C4105 &amp; REMAINING GAPS</p>
+        <div class="card-header">
+          <span class="card-dot muted"></span>
+          <h3>Reliability Fixes &amp; Unused Code</h3>
+        </div>
+        <ul>
+          <li><code>process_endpoint</code> now returns after the <code>for</code> loop (processes all assets); <code>upload_data</code> rolls back partial files via <code>_remove_upload_file</code></li>
+          <li><code>BaseController.generate_random_string(project_id)</code> drops duplicate filename; <code>project_dir_path</code> removed</li>
+          <li><code>ProcessRequest.signal</code> and <code>process_type</code> are required but never read</li>
+          <li>Unused model methods: <code>ProjectDataModel.get_all_projects</code>, <code>ChunkModel.get_chunk</code>, <code>ChunkModel.create_chunk</code></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+      <span>RagApp · System Architecture (D1)</span>
+      <span>built from f037569+dirty</span>
+    </div>
+
+  </div>
+</body>
+</html>

@@ -19,10 +19,9 @@ class BaseController:
         # All uploaded files are stored under src/assets/files/<project_id>/
         self.file_dir = os.path.join(self.base_dir, "assets/files")
 
-    def generate_random_string(self, original_filename: str, project_id: str) -> str:
-        """Build a filename stem: <8 random chars>_<project_id>_<original name>."""
+    def generate_random_string(self, project_id: str) -> str:
+        """Build a filename prefix from random characters and the project ID."""
         return (
             "".join(random.choices(string.ascii_letters + string.digits, k=8))
-            + f"_{project_id}_"
-            + original_filename
+            + f"_{project_id}"
         )
